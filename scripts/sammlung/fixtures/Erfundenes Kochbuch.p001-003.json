@@ -1,0 +1,37 @@
+{
+  "format": "smutje.capture",
+  "version": 1,
+  "sourceFile": "Erfundenes Kochbuch.pdf",
+  "pages": "1-3",
+  "recipes": [
+    {
+      "page": 2,
+      "title": "Linsensuppe",
+      "yieldText": "für 4 Personen",
+      "ingredients": ["250 g Linsen", "1 Zwiebel", "Gemüse:", "2 Möhren"],
+      "steps": ["Linsen kochen.", "Gemüse zugeben."],
+      "tags": ["Suppe"],
+      "reviewNotes": []
+    },
+    {
+      "page": 3,
+      "title": "Apfelkuchen",
+      "yieldText": "ca. 30 Stück",
+      "ingredients": ["500 g Äpfel", "200 g Mehl"],
+      "steps": ["Backen."],
+      "tags": ["Kuchen"],
+      "reviewNotes": []
+    },
+    {
+      "page": 3,
+      "title": "Kräuterquark",
+      "ingredients": ["250 g Quark", "1 Bund Schnittlauch"],
+      "steps": ["Mischen."],
+      "tags": [],
+      "reviewNotes": [
+        { "path": "yieldText", "code": "unreadable", "text": "Mengenangabe verschmiert" }
+      ]
+    }
+  ],
+  "skipped": [{ "page": 1, "reason": "Inhaltsverzeichnis" }]
+}

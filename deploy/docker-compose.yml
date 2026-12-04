@@ -1,0 +1,41 @@
+# Container behind the reverse proxy. The words in double underscores are filled in by scripts/deploy-server.sh.
+services:
+  __APP_NAME__:
+    build: .
+    container_name: __APP_NAME__
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - 'data:/data'
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    networks:
+      - proxy
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8080/api/health']
+      interval: 30s
+    labels:
+      - 'traefik.enable=true'
+      - 'traefik.http.routers.__APP_NAME__.rule=Host(`__APP_HOST__`)'
+      - 'traefik.http.routers.__APP_NAME__.entrypoints=https'
+      - 'traefik.http.routers.__APP_NAME__.tls=true'
+      - 'traefik.http.routers.__APP_NAME__.tls.certresolver=__CERT_RESOLVER__'
+      - 'traefik.http.routers.__APP_NAME__.middlewares=__MIDDLEWARES__'
+      - 'traefik.http.services.__APP_NAME__.loadbalancer.server.port=8080'
+
+networks:
+  proxy:
+    name: __PROXY_NETWORK__
+    external: true
+
+# A fixed name, so the data volume does not depend on the folder name.
+volumes:
+  data:
+    name: __APP_NAME__-data

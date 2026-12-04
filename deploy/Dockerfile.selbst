@@ -1,0 +1,24 @@
+# Builds Smutje from source and runs it like deploy/Dockerfile, for households that run their own (ADR-006, ADR-034).
+# The own deploy (deploy/Dockerfile, ADR-015) builds elsewhere and is not touched by this file.
+
+# Stage build: dependencies from the lockfile, without build scripts of dependencies, then interface and server.
+FROM node:26.11.1-alpine AS build
+# Node 25 and later ship without Corepack, so pnpm comes from npm with its exact version.
+RUN npm install -g pnpm@12.15.0
+WORKDIR /src
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY . .
+RUN pnpm build
+
+# Runtime: interface and API in one unprivileged Node process on port 8080, as in deploy/Dockerfile.
+FROM node:26.11.1-alpine
+WORKDIR /app
+RUN mkdir /data && chown node:node /data
+COPY --from=build /src/dist/ ./dist/
+COPY --from=build /src/dist-server/ ./dist-server/
+ENV NODE_ENV=production SMUTJE_PORT=8080 SMUTJE_HOST=0.0.0.0 SMUTJE_DATA_DIR=/data SMUTJE_STATIC_DIR=/app/dist
+USER node
+VOLUME /data
+EXPOSE 8080
+CMD ["node", "dist-server/main.js"]

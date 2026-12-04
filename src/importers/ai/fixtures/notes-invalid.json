@@ -1,0 +1,24 @@
+{
+  "changes": [
+    {
+      "kind": "amount",
+      "ingredient": 99,
+      "amount": 10,
+      "unit": "g",
+      "name": null,
+      "step": null,
+      "text": null,
+      "why": "Gibt es nicht."
+    },
+    {
+      "kind": "amount",
+      "ingredient": 0,
+      "amount": -1,
+      "unit": null,
+      "name": null,
+      "step": null,
+      "text": null,
+      "why": null
+    }
+  ]
+}

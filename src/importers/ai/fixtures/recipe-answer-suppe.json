@@ -1,0 +1,51 @@
+{
+  "title": "Erfundene Kürbissuppe",
+  "servings": 4,
+  "fixedYield": null,
+  "ingredients": [
+    {
+      "amount": 800,
+      "amountMax": null,
+      "unit": "g",
+      "name": "Kürbis",
+      "note": "gewürfelt",
+      "group": null,
+      "food": null
+    },
+    {
+      "amount": 1,
+      "amountMax": null,
+      "unit": "l",
+      "name": "Gemüsebrühe",
+      "note": null,
+      "group": null,
+      "food": "gemuesebruehe"
+    },
+    {
+      "amount": null,
+      "amountMax": null,
+      "unit": null,
+      "name": "Glitzerstaub",
+      "note": null,
+      "group": null,
+      "food": "zucker"
+    },
+    {
+      "amount": 1,
+      "amountMax": null,
+      "unit": "prise",
+      "name": "Sternenpulver",
+      "note": null,
+      "group": null,
+      "food": "erfunden-unbekannt"
+    }
+  ],
+  "steps": ["Kürbis in der Brühe weich kochen.", "Pürieren."],
+  "prepMinutes": 15,
+  "cookMinutes": 25,
+  "totalMinutes": null,
+  "tags": ["Suppe"],
+  "occasionTags": ["Plaetzchen ", "xmas-special"],
+  "notes": null,
+  "uncertain": [{ "path": "ingredients.0", "text": "Menge schwer lesbar" }]
+}

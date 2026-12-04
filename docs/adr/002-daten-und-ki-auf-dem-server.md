@@ -1,0 +1,8 @@
+# ADR-002 · Daten, Anmeldung und KI auf dem eigenen Server
+
+**Stand:** 19.11.2026 · **Status:** angenommen · **Schritt:** Ersteinrichtung
+
+- **Anlass:** Das Web-Profil liefert eine rein statische Seite ohne Server-Teil, ohne Anmeldung und ohne Netzwerkziele zur Laufzeit. Der Speiseplaner soll aber von allen Geräten eines Haushalts denselben Bestand zeigen, Rezepte aus Links, Fotos und Texten mit einer KI aufbereiten und über eine Schnittstelle (Kurzbefehle, später womöglich MCP) erreichbar sein.
+- **Entscheidung:** (Nutzer) Rezepte, Vorräte, Pläne und Einkaufslisten liegen in einer Datenbank auf dem eigenen Server, privat und hinter einer Anmeldung. Semantische Aufgaben (Rezept aus Seite, Foto oder Freitext erkennen, Zutaten zuordnen) erledigt eine KI über OpenRouter, aufgerufen nur vom Server; der Schlüssel liegt nur dort. Neben der Weboberfläche gibt es eine Schnittstelle ohne Oberfläche, die dieselben Anwendungsfälle nutzt. Für die Weboberfläche gilt das Web-Profil (ADR-001).
+- **Verworfen:** Daten nur im Browser jedes Geräts (kein gemeinsamer Stand, Abgleich nur per Datei); Betrieb nur lokal auf einem Rechner (nicht unterwegs und im Laden nutzbar); KI direkt aus dem Browser (Schlüssel würde das Gerät erreichen).
+- **Folgen:** Es gibt zur Laufzeit Netzwerkziele des Servers (OpenRouter, Rezeptseiten auf ausdrücklichen Import), mit den Schutzregeln aus `ARCHITECTURE.md` §11. Laufzeit, Datenbank, HTTP-Schicht, Art der Anmeldung (gemeinsames Konto oder je Person), KI-Modell und Kostenrahmen legt P1 fest, jeweils mit eigener ADR. Bis der Server-Teil steht, ist die App eine leere statische Seite und wird nicht ohne Zugangsschutz veröffentlicht.

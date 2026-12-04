@@ -1,0 +1,19 @@
+{
+  "entries": [
+    {
+      "date": "2026-11-25",
+      "mealId": "abend",
+      "recipeId": "00000000-0000-4000-8000-000000000001",
+      "text": null,
+      "reason": "Der Kürbis läuft bald ab."
+    },
+    {
+      "date": "2026-11-26",
+      "mealId": "abend",
+      "recipeId": "00000000-0000-4000-8000-000000009999",
+      "text": null,
+      "reason": "Ein Rezept, das es nicht gibt."
+    }
+  ],
+  "comment": "Heute ohne Pasta."
+}

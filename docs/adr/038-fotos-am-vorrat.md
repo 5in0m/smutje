@@ -1,0 +1,19 @@
+# ADR-038 · Fotos am Vorrat
+
+**Stand:** 24.11.2026 · **Status:** angenommen · **Schritt:** V7
+
+- **Anlass:** Frische Ware (Obst, Gemüse, Brot vom Bäcker) hat keinen Strichcode. Ein Foto ersetzt ihn beim Einlagern, im Korb und im Editor; auf Wunsch schlägt die KI vor, was darauf zu sehen ist (P15). Fotos verraten viel über den Haushalt und tragen in ihren Metadaten Ort und Kamera.
+- **Entscheidung:**
+  - (Nutzer, P15) **Dokumentart `photo` statt Datei.** Ein Foto ist ein Dokument mit `{ id, mime, base64, width, height }`, **verschlüsselt** wie Vorrat und Personen (ADR-007). Damit gelten Sicherung, Rückgängig und `rotate-key` von selbst; es gibt keinen zweiten Speicherort. Der Vorratseintrag nennt es nur mit `photoId`.
+  - **Größe:** Das Gerät verkleinert auf höchstens 1024 px an der längsten Seite, JPEG Qualität 0,8, gedreht nach EXIF (`imageOrientation: 'from-image'`, Falle „Fotos vom iPhone“). Der Server nimmt nur JPEG und PNG (Typ aus den ersten Bytes), entfernt immer die Metadaten (`stripImageMetadata`, ADR-030) und lehnt danach mehr als 1 MB oder mehr als 1024 px ab (`too-large`), Unlesbares mit `bad-image`. Die Maße liest er aus dem Bildkopf, ohne neu zu kodieren. Ein Körper von `POST /api/photos` hat höchstens 2 MB, ein Korb mit Fotos höchstens 15 MB.
+  - **Nie im Schnappschuss.** Fotos gehören zu keinem Bereich auf dem Gerät; der Vorrat reist nur mit `photoId`. Angezeigt wird ein gespeichertes Foto nur mit Verbindung über `GET /api/photos/:id` (`Cache-Control: no-store` wie alle `/api/`), sonst „Foto nur mit Verbindung sichtbar“.
+  - (Nutzer, P15) **Ohne Netz höchstens 10 Fotos auf dem Gerät.** Ein Foto einer Korb-Zeile liegt bis zum Senden in `pending` (`{ kind: 'photo', base64 }`) und geht mit dem Korb hinaus (`photos: { pendingId, base64 }[]`); danach verlässt es das Gerät. Ein elftes zeigt „Höchstens 10 Fotos ohne Verbindung. Bitte erst senden.“ Fotos, die keine Zeile mehr nennt, räumt das Gerät weg.
+  - **Vorschau im Korb auf einem `<canvas>`.** Die CSP erlaubt keine Bilder aus `data:` oder `blob:`; das Gerät dekodiert das wartende Foto selbst und zeichnet es. Die CSP bleibt unverändert.
+  - **Löschen:** `pantry.delete` löscht das Foto im selben Command; ein ersetztes oder entferntes Foto löscht `pantry.update` mit. `photo.delete` nimmt das Foto auch vom Eintrag. Alle sind rückgängig machbar.
+  - (Nutzer, P15) **KI nur per Knopf:** „Was ist das?“ (`POST /api/photos/:id/suggest`, Aufgabe `pantry-from-photo`, höchstens 5 Vorschläge, 800 Tokens) schickt das gesäuberte Foto und die Liste der Lebensmittel an den Anbieter, sonst nichts; Kosten zählen gegen den Deckel (ADR-029). Der Vorschlag ist eine Vorschau; „Übernehmen“ füllt nur das Formular, gespeichert wird erst mit „Speichern“.
+- **Verworfen:**
+  - Dateien im Datenordner: ein zweiter Ort für Sicherung und Schlüsselwechsel, und Dateien wären unverschlüsselt oder bräuchten ein eigenes Verfahren.
+  - Gespeicherte Fotos auf dem Gerät zwischenspeichern, um sie ohne Netz zu zeigen: Ein verlorenes Telefon gäbe sie preis, und der Speicher des Browsers ist knapp. Nur noch nicht gesendete Fotos liegen auf dem Gerät, höchstens 10.
+  - `data:` oder `blob:` in der CSP für die Vorschau: Der Test der CSP verbietet beides; ein `<canvas>` reicht.
+  - „Was ist das?“ schon im Korb: Das Foto liegt dort nur auf dem Gerät; erst nach dem Senden hat es eine Kennung auf dem Server.
+- **Folgen:** Jedes Foto vergrößert die Datenbank und die Sicherungen um bis zu 1 MB. Ein Foto, das im Editor aufgenommen, aber nicht gespeichert wird, bleibt auf dem Server liegen, bis jemand es löscht. Wenn „Gekocht“ einen Eintrag aufbraucht, bleibt sein Foto, damit „Nicht gekocht“ ihn samt Foto zurückholen kann (V9 regelt das Aufbrauchen). Neue Felder `photoId` im Vorrat lassen eine alte App mit „Diese App-Version passt nicht mehr zum Server“ scheitern, bis „Jetzt laden“ getippt ist.

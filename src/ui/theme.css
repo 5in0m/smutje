@@ -1,0 +1,403 @@
+/* Colour and shape tokens, type, buttons, fields, cards and focus ring for both colour modes; the same values stand in theme.ts, mode chosen per device (step U11) (ARCHITECTURE.md §8, step U1 variant „Weich“). */
+:root {
+  --bg: #f5f7f2;
+  --surface: #ffffff;
+  /* Tonal surface: secondary buttons, segment track, chosen menu entry (step U1). */
+  --surface-2: #e6efe9;
+  --text: #14261c;
+  --muted: #4a5c52;
+  --primary: #2e6b4e;
+  --on-primary: #ffffff;
+  --accent: #b8391f;
+  --on-accent: #ffffff;
+  --danger: #a8231b;
+  --border: #7a8a80;
+  /* Neutral pill "läuft bald ab"; expired uses the tomato red of --accent (step V2). */
+  --soon: #e3ebe5;
+  --on-soon: #14261c;
+  /* Good things (season, approved): surface, text on it, and green text on the page (step C1). */
+  --sage: #80bc98;
+  --on-sage: #14261c;
+  --sage-text: #2e6b4e;
+  /* Bars of the evaluation, at least 3:1 against page and surface (step A1, ADR-035). */
+  --chart-1: #3d8a62;
+  /* Calendar and tables of the evaluation: no purchase … most purchases (step A2, ADR-035). */
+  --chart-heat-0: #e3ebe5;
+  --chart-heat-1: #b5d8c4;
+  --chart-heat-2: #80bc98;
+  --chart-heat-3: #33795a;
+  --chart-heat-4: #1f5c40;
+  /* Tips on buttons: the colours of text and surface swapped (step U8, ADR-050). */
+  --tip-bg: #14261c;
+  --tip-text: #ffffff;
+  /* Bar of the Backschaft: dark green in both modes, light pill behind the chosen icon (step U10). */
+  --nav-bg: #2e6b4e;
+  --nav-text: #d4e6da;
+  --nav-text-active: #ffffff;
+  --nav-pill: #b5d8c4;
+  --on-nav-pill: #14261c;
+
+  /* Spacing, radii and shadows (step U1). */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --radius-s: 12px;
+  --radius: 16px;
+  --radius-l: 20px;
+  --shadow-1: 0 1px 2px rgb(20 38 28 / 0.08), 0 1px 3px rgb(20 38 28 / 0.06);
+  --shadow-2: 0 4px 12px rgb(20 38 28 / 0.1);
+
+  --nav-height: 64px;
+  --nav-width: 220px;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #0f1a14;
+    --surface: #17261e;
+    --surface-2: #22382c;
+    --text: #e8f0ea;
+    --muted: #a9bcb0;
+    --primary: #8fcba8;
+    --on-primary: #0f1a14;
+    --accent: #f08a6e;
+    --on-accent: #0f1a14;
+    --danger: #f2b8b5;
+    --border: #6b8075;
+    --soon: #2a3d32;
+    --on-soon: #e8f0ea;
+    --sage: #2f5a44;
+    --on-sage: #e8f0ea;
+    --sage-text: #9ccbaf;
+    --chart-1: #6dba8f;
+    --chart-heat-0: #22342a;
+    --chart-heat-1: #2f5a44;
+    --chart-heat-2: #3a7556;
+    --chart-heat-3: #6dba8f;
+    --chart-heat-4: #b5e6c9;
+    --tip-bg: #e8f0ea;
+    --tip-text: #17261e;
+    /* Bar of the Backschaft: a deeper green in the dark mode, so it does not glare (step U11). */
+    --nav-bg: #1a3a2b;
+    --nav-text: #b8cfc0;
+    --nav-text-active: #e8f0ea;
+    --nav-pill: #8fcba8;
+    --on-nav-pill: #0f1a14;
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+    --shadow-2: 0 4px 12px rgb(0 0 0 / 0.5);
+    color-scheme: dark;
+  }
+}
+
+/* Dark mode chosen under „Ich“, whatever the device says (step U11). */
+:root[data-theme='dark'] {
+  --bg: #0f1a14;
+  --surface: #17261e;
+  --surface-2: #22382c;
+  --text: #e8f0ea;
+  --muted: #a9bcb0;
+  --primary: #8fcba8;
+  --on-primary: #0f1a14;
+  --accent: #f08a6e;
+  --on-accent: #0f1a14;
+  --danger: #f2b8b5;
+  --border: #6b8075;
+  --soon: #2a3d32;
+  --on-soon: #e8f0ea;
+  --sage: #2f5a44;
+  --on-sage: #e8f0ea;
+  --sage-text: #9ccbaf;
+  --chart-1: #6dba8f;
+  --chart-heat-0: #22342a;
+  --chart-heat-1: #2f5a44;
+  --chart-heat-2: #3a7556;
+  --chart-heat-3: #6dba8f;
+  --chart-heat-4: #b5e6c9;
+  --tip-bg: #e8f0ea;
+  --tip-text: #17261e;
+  /* Bar of the Backschaft: a deeper green in the dark mode, so it does not glare (step U11). */
+  --nav-bg: #1a3a2b;
+  --nav-text: #b8cfc0;
+  --nav-text-active: #e8f0ea;
+  --nav-pill: #8fcba8;
+  --on-nav-pill: #0f1a14;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-2: 0 4px 12px rgb(0 0 0 / 0.5);
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+h1,
+h2,
+h3,
+strong,
+th {
+  font-weight: 600;
+}
+
+h1 {
+  font-size: 1.75rem;
+}
+
+h2 {
+  font-size: 1.375rem;
+}
+
+h3 {
+  font-size: 1.125rem;
+}
+
+a {
+  color: var(--primary);
+}
+
+input,
+select,
+textarea,
+button {
+  font: inherit;
+  color: inherit;
+}
+
+input,
+select,
+textarea {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-s);
+  padding: var(--space-2) var(--space-3);
+  min-height: 2.75rem;
+  width: 100%;
+}
+
+input,
+textarea {
+  scroll-margin-top: 72px; /* TYPING_TOP in typing.ts (step U14) */
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  border-color: var(--primary);
+}
+
+/* Safari gives date and time fields their own minimum width; they would overflow narrow grids (step U12). */
+input[type='time'],
+input[type='date'] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+
+input::-webkit-date-and-time-value {
+  text-align: start;
+}
+
+textarea {
+  resize: vertical;
+}
+
+/* Button kinds: secondary (tonal, also the default), primary (filled), ghost (text only), danger (step U1). */
+button,
+button.secondary,
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 var(--space-4);
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  cursor: pointer;
+  text-decoration: none;
+}
+
+button.primary,
+.button.primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+  font-weight: 600;
+}
+
+button.ghost,
+.button.ghost {
+  background: transparent;
+  color: var(--primary);
+  font-weight: 600;
+}
+
+/* Round button with only a symbol, for actions repeated in rows; always with aria-label and tip (step U8, ADR-050). */
+button.icon-button,
+.button.icon-button {
+  width: 44px;
+  padding: 0;
+  justify-content: center;
+}
+
+/* A change of page: green text with a symbol, no surface (step U8, ADR-050). */
+.button.ghost {
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+}
+
+button.danger {
+  background: var(--surface);
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* Segment switch: a pill track, the chosen segment raised (step U1). */
+.segmented {
+  display: flex;
+  width: fit-content;
+  max-width: 100%;
+  flex-wrap: wrap;
+  /* Rows of a wrapped switch stay 8 px apart (U8). */
+  gap: var(--space-2) var(--space-1);
+  padding: var(--space-1);
+  border-radius: 999px;
+  background: var(--surface-2);
+}
+
+.segmented button {
+  border: 0;
+  background: transparent;
+}
+
+.segmented button[aria-pressed='true'],
+.segmented button[aria-selected='true'] {
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+  font-weight: 600;
+}
+
+/* Page layout: blocks of a page are spaced only by the gap of `.page`, buttons in a group only by `.button-row` (step U8, ADR-050). */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.page > :where(*) {
+  margin-block: 0;
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+/* Heading and below it at most one line of extra text, never side by side (step U8). */
+.page-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.page-head > * {
+  margin: 0;
+}
+
+.page-meta {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* Buttons with a tip: a long press shows the tip, never the menu of iOS or a text selection (P23). */
+[data-tip] {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Cards and dialogs (step U1). */
+.card,
+dialog {
+  border: 0;
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-1);
+}
+
+.card {
+  padding: var(--space-4);
+}
+
+dialog {
+  padding: var(--space-5);
+  box-shadow: var(--shadow-2);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Text only screen readers hear, such as the live region of a page (P22). */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

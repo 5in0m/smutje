@@ -1,0 +1,22 @@
+# ADR-003 · Server, Datenbank und Schichten
+
+**Stand:** 19.11.2026 · **Status:** angenommen; Abgleich der Geräte ersetzt durch ADR-017 · **Schritt:** P1
+
+- **Anlass:** Laut ADR-002 liegen die Daten auf dem eigenen Server. Offen war, womit der Server-Teil gebaut wird. Die Vorgaben aus `ARCHITECTURE.md` §4: wenig Speicher, ein Container hinter einem Reverse Proxy, keine Bauskripte von Abhängigkeiten. Andere Haushalte sollen ihn ebenfalls leicht selbst betreiben können (ADR-006).
+- **Entscheidung:** (Nutzer, nach Empfehlung)
+  - **Laufzeit:** Node.js 26 (LTS). Gleiche Sprache und gleiche Fachlogik in Browser und Server. Beim Entwickeln führt Node die TypeScript-Dateien direkt aus (Type Stripping, `erasableSyntaxOnly` ist schon gesetzt). Für den Container bündelt Vite den Server in eine Datei (`vite build --ssr`, nach `dist-server/`), sodass dort kein `node_modules` nötig ist.
+  - **Datenbank:** SQLite über das eingebaute Modul `node:sqlite` (`DatabaseSync`), eine Datei im Datenordner (`SMUTJE_DATA_DIR`), WAL-Modus. Es gibt kein natives Paket und also kein Bauskript. Gespeichert wird in einer allgemeinen Tabelle `documents` (Art, Kennung, Version, JSON-Daten, Zeitpunkt, wer) und einem Änderungsprotokoll `changes`. Dazu kommen eigene Tabellen nur für Konten und Sitzungen (ADR-004). Persönliche Dokumentarten werden vor dem Speichern verschlüsselt (ADR-007). Migrationen sind nummerierte SQL-Texte im Code und werden über `PRAGMA user_version` beim Start ausgeführt.
+  - **HTTP:** das eingebaute `node:http` mit einem kleinen eigenen Router. Derselbe Prozess liefert die gebaute Oberfläche (`dist/`) mit CSP-Header aus. nginx entfällt; es läuft ein Container mit einem Prozess.
+  - **Prüfung von Eingaben:** `zod` **4.6.7**, MIT, ohne eigene Abhängigkeiten, veröffentlicht am 12.10.2026. Es ist die einzige Laufzeit-Abhängigkeit. Die Typen des Datenmodells werden aus den Schemas abgeleitet (`z.infer`), sodass es nur eine Quelle gibt. Aus denselben Schemas entsteht das JSON-Schema für die strukturierte Antwort der KI (`z.toJSONSchema`, ADR-005). `zod` ist das einzige Paket, das `src/domain/` importieren darf.
+  - **Gleichzeitige Änderungen:** Jedes Dokument hat eine Versionsnummer. Ein schreibender Command nennt die Version, die er gelesen hat. Weicht sie ab, wird nichts geschrieben, und die Antwort ist `409` mit der aktuellen Version. Mehrere Änderungen eines Commands laufen in einer Transaktion.
+  - **Rückgängig und Abgleich:** Jede Änderung steht mit dem Zustand davor und danach in `changes`. „Rückgängig“ schreibt den Zustand davor zurück, als eigener Command, und nur, wenn das Dokument seitdem nicht geändert wurde. „Wiederholen“ macht das Rückgängig wieder rückgängig. Die Geräte fragen alle 30 Sekunden und beim Zurückkehren in den Tab nach der letzten laufenden Nummer und laden neu, wenn sie gestiegen ist.
+  - **Sicherung:** täglich `VACUUM INTO` in `SMUTJE_DATA_DIR/backups/smutje-JJJJ-MM-TT.db`; die neuesten 7 bleiben. Außerdem gibt es den Export aller Rezepte im Austauschformat (Schritt P2 plant die Oberfläche dafür).
+  - **Schichten:** `domain` → `storage`, `importers` → `app` → `server`, `ui`. Gleichrangige Schichten importieren einander nicht. `ui` importiert nur `domain` und spricht mit dem Server nur über HTTP. `domain` definiert die Schnittstellen der Adapter (`src/domain/ports.ts`). `storage` und `importers` setzen sie um; `server` verdrahtet Adapter und Anwendungsfälle. Erzwungen von `eslint/layers.js` (Schritt 1).
+- **Verworfen:**
+  - PHP für klassischen Webspace: zweite Sprache, Fachlogik doppelt (Nutzer: Container, ADR-006).
+  - `better-sqlite3`: braucht ein natives Bauskript.
+  - PostgreSQL: ein zweiter Container und mehr Speicher; für einen Haushalt unnötig.
+  - Hono oder Fastify: mehr fremder Code für wenige Routen; der eigene Router ist klein und vollständig getestet.
+  - Ein Tabellenschema je Fachobjekt: mehr Migrationen; die Dokumente sind ohnehin gegen das Schema geprüftes JSON.
+  - Abgleich über Server-Sent Events: lohnt erst, wenn Abfragen alle 30 Sekunden nicht reichen.
+- **Folgen:** Node 26 muss lokal und im Container dieselbe Hauptversion haben. Vitest und Node lesen `node:sqlite` ohne Zusatz (in P1 ausprobiert). Docker gibt es auf dem Entwicklungsrechner nicht; der Container wird beim ersten Deploy und von Hand geprüft. Abfragen über mehrere Dokumente (z. B. Suche) laufen im Speicher. Bei sehr vielen Rezepten hilft später eine Spalte mit Index, die dann eine Migration bekommt.

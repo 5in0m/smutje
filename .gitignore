@@ -1,0 +1,28 @@
+# private notes, never committed and never published (see deploy.md)
+deploy*.md
+privat/
+.claude/settings.local.json
+
+# session worktrees (scripts/session-start.sh); the rest of .claude/ is committed
+.claude/worktrees/
+
+# dependencies and build output
+node_modules/
+dist/
+/dist-server/
+
+# test output
+coverage/
+test-results/
+playwright-report/
+blob-report/
+
+# local data of the server and of the browser tests
+/data/
+/.data-e2e/
+
+# local environment
+.env
+.env.*
+.DS_Store
+*.log

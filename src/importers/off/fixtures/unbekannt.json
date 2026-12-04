@@ -1,0 +1,17 @@
+{
+  "code": "4006381333931",
+  "errors": [
+    {
+      "field": { "id": "code", "value": "4006381333931" },
+      "impact": { "id": "failure", "lc_name": "Failure", "name": "Failure" },
+      "message": { "id": "product_not_found", "lc_name": "", "name": "" }
+    }
+  ],
+  "result": {
+    "id": "product_not_found",
+    "lc_name": "Product not found",
+    "name": "Product not found"
+  },
+  "status": "failure",
+  "warnings": []
+}

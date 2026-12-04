@@ -1,0 +1,27 @@
+{
+  "format": "smutje.capture",
+  "version": 1,
+  "sourceFile": "Erfundenes Kochbuch.pdf",
+  "pages": "4-5",
+  "recipes": [
+    {
+      "page": 4,
+      "title": "Linsensuppe!",
+      "yieldText": "für 4 Personen",
+      "ingredients": ["250 g Linsen", "1 Zwiebel", "Gemüse:", "2 Möhren"],
+      "steps": ["Anders formuliert."],
+      "tags": [],
+      "reviewNotes": []
+    },
+    {
+      "page": 5,
+      "title": "Apfelkuchen",
+      "yieldText": "ca. 30 Stück",
+      "ingredients": ["800 g Äpfel", "300 g Mehl"],
+      "steps": ["Anders backen."],
+      "tags": [],
+      "reviewNotes": []
+    }
+  ],
+  "skipped": []
+}

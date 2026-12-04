@@ -1,0 +1,17 @@
+# Keeps local and private files out of the build context of deploy/Dockerfile.selbst (ADR-034).
+# The own deploy builds from a staging folder (scripts/deploy-server.sh) and never reads this file.
+node_modules
+data
+.data-e2e
+dist
+dist-server
+privat
+deploy*.md
+.env
+.env.*
+.git
+.claude
+test-results
+playwright-report
+blob-report
+coverage

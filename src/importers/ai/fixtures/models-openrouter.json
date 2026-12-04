@@ -1,0 +1,39 @@
+{
+  "data": [
+    {
+      "id": "erfunden/teuer-mit-bildern",
+      "name": "Erfunden: Teuer mit Bildern",
+      "pricing": { "prompt": "0.000003", "completion": "0.000015" },
+      "architecture": { "input_modalities": ["text", "image"], "output_modalities": ["text"] },
+      "supported_parameters": ["max_tokens", "response_format", "structured_outputs"]
+    },
+    {
+      "id": "erfunden/klein-mit-bildern",
+      "name": "Erfunden: Klein mit Bildern",
+      "pricing": { "prompt": "0.0000001", "completion": "0.0000005" },
+      "architecture": { "input_modalities": ["text", "image"], "output_modalities": ["text"] },
+      "supported_parameters": ["max_tokens", "response_format", "structured_outputs"]
+    },
+    {
+      "id": "erfunden/nur-text",
+      "name": "Erfunden: Nur Text",
+      "pricing": { "prompt": "0.0000002", "completion": "0.0000006" },
+      "architecture": { "input_modalities": ["text"], "output_modalities": ["text"] },
+      "supported_parameters": ["max_tokens", "response_format", "structured_outputs"]
+    },
+    {
+      "id": "erfunden/ohne-schema",
+      "name": "Erfunden: Ohne Schema",
+      "pricing": { "prompt": "0.00000005", "completion": "0.0000001" },
+      "architecture": { "input_modalities": ["text", "image"], "output_modalities": ["text"] },
+      "supported_parameters": ["max_tokens", "temperature"]
+    },
+    {
+      "id": "erfunden/preis-unbekannt",
+      "name": "Erfunden: Preis unbekannt",
+      "pricing": { "prompt": "-1", "completion": "-1" },
+      "architecture": { "input_modalities": ["text", "image"], "output_modalities": ["text"] },
+      "supported_parameters": ["max_tokens", "structured_outputs"]
+    }
+  ]
+}

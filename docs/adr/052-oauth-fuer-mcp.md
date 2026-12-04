@@ -1,0 +1,17 @@
+# ADR-052 · OAuth für MCP
+
+**Stand:** 25.11.2026 · **Status:** angenommen · **Schritt:** Z6 (Oberfläche in Z7; ergänzt ADR-032 und ADR-036)
+
+- **Anlass:** Ein KI-Assistent wie Claude kam bisher nur mit einem kopierten Schlüssel an Smutje (ADR-036 hielt „kein OAuth“ fest). Die Claude-App kann einen Konnektor aber nur bequem einbinden, wenn der Server sich per OAuth anmelden lässt (Nutzer, P30).
+- **Quellen** (gelesen in P30 und Z6, 25.11.2026): MCP-Spezifikation 2026-07-28, „Authorization“ (Protected Resource Metadata nach RFC 9728, Metadaten des Autorisierungsservers nach RFC 8414, PKCE S256, `resource` nach RFC 8707, `iss` nach RFC 9207); Doku „Authentication for connectors“ von Claude (401 mit `WWW-Authenticate` startet die Anmeldung, nur der erste Autorisierungsserver zählt, ohne CIMD nimmt Claude DCR, Rücksprünge, Erneuern, Zeitgrenzen).
+- **Entscheidung:** (Nutzer, P30)
+  1. **Smutje ist Autorisierungs- und Ressourcenserver in einem.** Aussteller ist `SMUTJE_PUBLIC_URL` ohne `/` am Ende, die Ressource `<Aussteller>/api/mcp`. Ohne `SMUTJE_PUBLIC_URL` ist OAuth aus: Metadaten und Endpunkte antworten 404, ein `smo_…` ist unbekannt.
+  2. **Selbstregistrierung (DCR, RFC 7591)** statt Client ID Metadata Document: Smutje ruft keine fremde Adresse ab, und Claude fällt ohne CIMD auf DCR zurück. Höchstens 20 Clients und 10 Registrierungen je Stunde; Clients ohne Verbindung verschwinden nach 24 Stunden.
+  3. **Nur lesen:** Eine Verbindung hat die Rechte der Vorlage `assistant-read`. Vorschlagen bleibt beim festen Schlüssel `assistant-propose`. Zustimmen darf jedes Konto für sich, höchstens 10 Verbindungen je Konto.
+  4. **Token und Codes nur als Hash:** Access-Token `smo_` (1 Stunde), Refresh-Token `smr_` (30 Tage), Client-Kennung `smc_`. Codes liegen nur im Speicher des Servers (60 Sekunden, einmal); ein Neustart verwirft offene Codes.
+  5. **Rotation der Refresh-Token mit Erkennen von Diebstahl:** Jedes Erneuern gibt ein neues Paar; wer einen schon verbrauchten Refresh-Token noch einmal schickt, beendet die Verbindung (OAuth 2.1).
+  6. **Rücksprung über Loopback ohne Port:** `http://localhost` und `http://127.0.0.1` passen mit jedem Port, sonst nur genau die eingetragene Adresse (`https:`).
+  7. **Sperre:** Nur unbekannte Token, Codes und Refresh-Token zählen als Fehlversuch in der gemeinsamen Sperre der Schlüssel (ADR-032). Ein bekanntes, aber abgelaufenes Token nicht, denn Claude erneuert erst nach einer 401.
+  8. **Anmeldung starten:** Eine 401 auf `/api/mcp` trägt `WWW-Authenticate: Bearer resource_metadata="…", scope="assistant:read"`, bei abgelaufenem Token dazu `error="invalid_token"`.
+- **Verworfen:** CIMD (Abruf fremder Adressen; später möglich). Token als signiertes JWT (Smutje prüft selbst, ein Hash in der Datenbank lässt sich widerrufen). „Lesen und vorschlagen“ per OAuth (Nutzer: nur lesen). `offline_access` in den Metadaten (Refresh-Token gibt es ohnehin).
+- **Folgen:** Migration 5 mit `oauth_clients` und `oauth_grants`; Verbindungen gehen mit ihrem Konto oder Client. Der Router kennt die Körperart `form` (Token-Endpunkt nach RFC 6749; falscher Typ 400 `invalid_request`, nie 415). Pfade unter `/.well-known/oauth-` gehen an die Routen, nicht an die statischen Dateien. Das Protokoll nennt je Aufruf nur Aktion und Ergebnis, nie Token, Codes, `state` oder Namen der Clients. Seite zum Zustimmen und Liste der Verbindungen kommen mit Z7.

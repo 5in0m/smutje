@@ -1,0 +1,15 @@
+{
+  "code": "4012345678901",
+  "errors": [],
+  "product": {
+    "brands": "Testhaushalt",
+    "categories_tags": ["en:cleaning-products", "en:dishwashing-liquids"],
+    "categories_tags_de": ["Reinigungsmittel", "Spülmittel"],
+    "product_name": "Dish liquid lemon",
+    "product_name_de": "Zitronen-Spülmittel",
+    "quantity": "500 ml"
+  },
+  "result": { "id": "product_found", "lc_name": "Product found", "name": "Product found" },
+  "status": "success",
+  "warnings": []
+}

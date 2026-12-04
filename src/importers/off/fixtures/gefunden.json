@@ -1,0 +1,15 @@
+{
+  "code": "4006381333931",
+  "errors": [],
+  "product": {
+    "brands": "Testmühle",
+    "categories_tags": ["en:plant-based-foods", "en:pastas", "en:dry-pastas"],
+    "categories_tags_de": ["Pflanzliche Lebensmittel", "Teigwaren", "Trockene Nudeln"],
+    "product_name": "Spaghetti No. 5",
+    "product_name_de": "Hartweizen-Spaghetti",
+    "quantity": "500 g"
+  },
+  "result": { "id": "product_found", "lc_name": "Product found", "name": "Product found" },
+  "status": "success",
+  "warnings": []
+}

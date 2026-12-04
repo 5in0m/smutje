@@ -1,0 +1,15 @@
+{
+  "code": "4012345678901",
+  "errors": [],
+  "product": {
+    "brands": "Testdrogerie",
+    "categories_tags": ["en:hygiene", "en:toothpastes"],
+    "categories_tags_de": ["Hygiene", "Zahnpasta"],
+    "product_name": "Minz Zahncreme",
+    "product_name_de": "Minz-Zahnpasta",
+    "quantity": "75 ml"
+  },
+  "result": { "id": "product_found", "lc_name": "Product found", "name": "Product found" },
+  "status": "success",
+  "warnings": []
+}

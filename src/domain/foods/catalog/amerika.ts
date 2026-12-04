@@ -1,0 +1,91 @@
+// Catalog part: America (F9) (ADR-009, ADR-022; rules in docs/PLAN.md, Festlegungen von P24).
+import type { Food } from '../../model/schema.ts';
+import { year } from './year.ts';
+
+// prettier-ignore
+export const amerika: readonly Food[] = [
+  // Tortilla and corn
+  { id: 'maistortilla', name: 'Maistortilla', synonyms: ['maistortillas', 'corn tortilla', 'corn tortillas'], aisle: 'international', season: [], available: year(), diet: 'vegan' },
+  { id: 'taco-schalen', name: 'Taco-Schalen', synonyms: ['taco shells', 'tacoschalen', 'taco-schale'], aisle: 'international', season: [], available: year(), diet: 'vegan' },
+  { id: 'tostadas', name: 'Tostadas', synonyms: ['tostada'], aisle: 'international', season: [], available: year(), diet: 'vegan' },
+  { id: 'masa-harina', name: 'Masa Harina', synonyms: ['masa', 'masa de maiz'], aisle: 'international', season: [], available: year(), diet: 'vegan' },
+  { id: 'maismehl', name: 'Maismehl', synonyms: ['cornmeal', 'corn meal'], aisle: 'backzutaten', season: [], available: year(), diet: 'vegan' },
+  { id: 'hominy', name: 'Hominy', synonyms: ['pozolemais', 'pozole mais'], aisle: 'konserven', season: [], available: year(), diet: 'vegan' },
+  { id: 'grits', name: 'Grits', synonyms: ['maisgrits', 'hominy grits', 'corn grits'], aisle: 'trockenware', season: [], available: year(), diet: 'vegan' },
+  { id: 'wildreis', name: 'Wildreis', synonyms: ['wild rice'], aisle: 'trockenware', season: [], available: year(), diet: 'vegan' },
+  // Chilis
+  { id: 'jalapeno', name: 'Jalapeño', synonyms: ['jalapeños', 'jalapeno', 'jalapenos', 'grüne jalapeño'], aisle: 'gemuese', season: [], available: year(), diet: 'vegan' },
+  { id: 'jalapenos-glas', name: 'Jalapeños im Glas', synonyms: ['eingelegte jalapeños', 'jalapeños eingelegt', 'jalapeños aus dem glas'], aisle: 'international', season: [], available: year(), diet: 'vegan' },
+  { id: 'chipotle', name: 'Chipotle', synonyms: ['chipotles', 'chipotle-chili', 'chipotle chili'], aisle: 'international', season: [], available: year(), diet: 'vegan' },
+  { id: 'chipotle-adobo', name: 'Chipotle in Adobo', synonyms: ['chipotles in adobo', 'chipotle-chilis in adobo', 'chipotle adobo', 'chipotle in adobosauce'], aisle: 'international', season: [], available: year(), diet: 'vegan' },
+  { id: 'ancho-chili', name: 'Ancho-Chili', synonyms: ['ancho', 'anchochili', 'ancho chili', 'ancho-chilis'], aisle: 'international', season: [], available: year(), diet: 'vegan' },
+  { id: 'guajillo-chili', name: 'Guajillo-Chili', synonyms: ['guajillo', 'guajillochili', 'guajillo chili', 'guajillo-chilis'], aisle: 'international', season: [], available: year(), diet: 'vegan' },
+  { id: 'habanero', name: 'Habanero', synonyms: ['habaneros', 'habanero-chili', 'habanero chili'], aisle: 'gemuese', season: [], available: year(), diet: 'vegan' },
+  { id: 'poblano', name: 'Poblano', synonyms: ['poblanos', 'poblano-chili', 'poblano chili'], aisle: 'gemuese', season: [], available: year(), diet: 'vegan' },
+  // Sauces and seasoning
+  { id: 'salsa', name: 'Salsa', synonyms: ['tomatensalsa', 'salsa roja', 'salsa picante'], aisle: 'international', season: [], available: year(), diet: 'vegan' },
+  { id: 'salsa-verde', name: 'Salsa verde', synonyms: ['grüne salsa', 'tomatillosalsa'], aisle: 'international', season: [], available: year(), diet: 'vegan' },
+  { id: 'enchiladasauce', name: 'Enchiladasauce', synonyms: ['enchilada sauce', 'enchilada-sauce', 'enchiladasoße'], aisle: 'international', season: [], available: year(), diet: 'vegan' },
+  { id: 'pico-de-gallo', name: 'Pico de Gallo', synonyms: ['salsa fresca'], aisle: 'kuehlregal', season: [], available: year(), diet: 'vegan' },
+  { id: 'mole', name: 'Mole', synonyms: ['mole poblano', 'mole negro', 'mole-paste'], aisle: 'international', season: [], available: year(), diet: 'vegetarian' },
+  { id: 'chimichurri', name: 'Chimichurri', synonyms: ['chimichurri-sauce'], aisle: 'international', season: [], available: year(), diet: 'vegan' },
+  { id: 'aji-amarillo', name: 'Ají Amarillo', synonyms: ['aji amarillo', 'ají amarillo-paste', 'aji amarillo paste'], aisle: 'international', season: [], available: year(), diet: 'vegan' },
+  { id: 'fluessigrauch', name: 'Flüssigrauch', synonyms: ['liquid smoke', 'raucharoma'], aisle: 'oele-saucen', season: [], available: year(), diet: 'vegan' },
+  { id: 'buffalo-sauce', name: 'Buffalo Sauce', synonyms: ['buffalosauce', 'buffalo wing sauce', 'wing sauce'], aisle: 'oele-saucen', season: [], available: year(), diet: 'vegetarian' },
+  { id: 'ranch-dressing', name: 'Ranch Dressing', synonyms: ['ranchdressing', 'ranch-dressing', 'ranchsauce'], aisle: 'oele-saucen', season: [], available: year(), diet: 'vegetarian' },
+  { id: 'taco-gewuerz', name: 'Taco-Gewürz', synonyms: ['tacogewürz', 'taco gewürz', 'taco seasoning', 'tacogewürzmischung'], aisle: 'gewuerze', season: [], available: year(), diet: 'vegan' },
+  { id: 'fajita-gewuerz', name: 'Fajita-Gewürz', synonyms: ['fajitagewürz', 'fajita gewürz', 'fajita seasoning'], aisle: 'gewuerze', season: [], available: year(), diet: 'vegan' },
+  { id: 'cajun-gewuerz', name: 'Cajun-Gewürz', synonyms: ['cajungewürz', 'cajun gewürz', 'cajun spice', 'cajun seasoning'], aisle: 'gewuerze', season: [], available: year(), diet: 'vegan' },
+  { id: 'jerk-gewuerz', name: 'Jerk-Gewürz', synonyms: ['jerkgewürz', 'jerk seasoning', 'jerk spice'], aisle: 'gewuerze', season: [], available: year(), diet: 'vegan' },
+  { id: 'bbq-rub', name: 'BBQ-Rub', synonyms: ['bbq rub', 'barbecue rub', 'grill-rub'], aisle: 'gewuerze', season: [], available: year(), diet: 'vegan' },
+  { id: 'steakgewuerz', name: 'Steakgewürz', synonyms: ['steak seasoning', 'steak-gewürz', 'steakgewürzmischung'], aisle: 'gewuerze', season: [], available: year(), diet: 'vegan' },
+  { id: 'chipotlepulver', name: 'Chipotlepulver', synonyms: ['chipotle pulver', 'chipotle-pulver', 'gemahlene chipotle'], aisle: 'gewuerze', season: [], available: year(), diet: 'vegan' },
+  { id: 'pumpkin-spice', name: 'Pumpkin Spice', synonyms: ['pumpkin pie spice', 'pumpkin-spice-gewürz', 'kürbiskuchengewürz'], aisle: 'gewuerze', season: [], available: year(), diet: 'vegan' },
+  { id: 'rauchsalz', name: 'Rauchsalz', synonyms: ['räuchersalz', 'smoked salt'], aisle: 'gewuerze', season: [], available: year(), diet: 'vegan' },
+  { id: 'selleriesalz', name: 'Selleriesalz', synonyms: ['celery salt'], aisle: 'gewuerze', season: [], available: year(), diet: 'vegan' },
+  // Beans and vegetables
+  { id: 'schwarze-bohnen', name: 'Schwarze Bohnen', synonyms: ['black beans', 'schwarze bohne'], aisle: 'konserven', season: [], available: year(), diet: 'vegan' },
+  { id: 'pintobohnen', name: 'Pintobohnen', synonyms: ['pinto beans', 'pintobohne', 'pinto-bohnen'], aisle: 'konserven', season: [], available: year(), diet: 'vegan' },
+  { id: 'black-eyed-peas', name: 'Black-eyed Peas', synonyms: ['black eyed peas', 'augenbohnen', 'schwarzaugenbohnen', 'kuhbohnen'], aisle: 'konserven', season: [], available: year(), diet: 'vegan' },
+  { id: 'refried-beans', name: 'Refried Beans', synonyms: ['refried-beans', 'frijoles refritos', 'gebratene bohnen'], aisle: 'konserven', season: [], available: year(), diet: 'meat' },
+  { id: 'tomatillo', name: 'Tomatillo', synonyms: ['tomatillos'], aisle: 'gemuese', season: [], available: year(), diet: 'vegan' },
+  { id: 'kochbanane', name: 'Kochbanane', synonyms: ['kochbananen', 'plantain', 'plantains', 'platano macho'], aisle: 'obst', season: [], available: year(), diet: 'vegan' },
+  { id: 'maniok', name: 'Maniok', synonyms: ['maniokwurzel', 'cassava', 'kassava', 'yuca', 'yucca', 'manjok'], aisle: 'gemuese', season: [], available: year(), diet: 'vegan' },
+  { id: 'jicama', name: 'Jicama', synonyms: ['yambohne', 'yam bohne', 'mexikanische kartoffel'], aisle: 'gemuese', season: [], available: year(), diet: 'vegan' },
+  { id: 'chayote', name: 'Chayote', synonyms: ['chayoten', 'christophine', 'mirliton'], aisle: 'gemuese', season: [], available: year(), diet: 'vegan' },
+  { id: 'kuerbispueree', name: 'Kürbispüree', synonyms: ['kürbismus', 'pumpkin puree', 'pumpkin purée'], aisle: 'konserven', season: [], available: year(), diet: 'vegan' },
+  { id: 'pickles', name: 'Dill Pickles', synonyms: ['pickles', 'dill pickle', 'burgergurken', 'hamburgergurken', 'burger-gurken'], aisle: 'konserven', season: [], available: year(), diet: 'vegan' },
+  // Fruit
+  { id: 'cranberry', name: 'Cranberry', synonyms: ['cranberries', 'moosbeere', 'moosbeeren'], aisle: 'obst', season: [], available: year(), diet: 'vegan' },
+  { id: 'cranberries-getrocknet', name: 'Cranberries getrocknet', synonyms: ['getrocknete cranberries', 'dried cranberries', 'cranberries gesüßt'], aisle: 'trockenware', season: [], available: year(), diet: 'vegan' },
+  { id: 'cranberrysauce', name: 'Cranberrysauce', synonyms: ['cranberry sauce', 'cranberry-sauce', 'cranberrysoße'], aisle: 'konserven', season: [], available: year(), diet: 'vegan' },
+  // Chilled
+  { id: 'queso-fresco', name: 'Queso Fresco', synonyms: ['quesofresco'], aisle: 'kuehlregal', season: [], available: year(), diet: 'vegetarian' },
+  { id: 'sour-cream', name: 'Sour Cream', synonyms: ['sourcream'], aisle: 'kuehlregal', season: [], available: year(), diet: 'vegetarian' },
+  { id: 'cheddar', name: 'Cheddar', synonyms: ['cheddarkäse', 'cheddar-käse', 'cheddar gerieben', 'geriebener cheddar'], aisle: 'kuehlregal', season: [], available: year(), diet: 'vegetarian' },
+  { id: 'monterey-jack', name: 'Monterey Jack', synonyms: ['montereyjack', 'monterey-jack-käse'], aisle: 'kuehlregal', season: [], available: year(), diet: 'vegetarian' },
+  { id: 'nacho-kaesesauce', name: 'Nacho-Käsesauce', synonyms: ['nachokäsesauce', 'nacho cheese', 'cheese sauce', 'käsesauce für nachos'], aisle: 'kuehlregal', season: [], available: year(), diet: 'vegetarian' },
+  { id: 'guacamole', name: 'Guacamole', synonyms: ['guacamole-dip'], aisle: 'kuehlregal', season: [], available: year(), diet: 'vegan' },
+  // Bakery
+  { id: 'bagel', name: 'Bagel', synonyms: ['bagels'], aisle: 'backwaren', season: [], available: year(), diet: 'vegan' },
+  // Sweets, baking and breakfast
+  { id: 'marshmallows', name: 'Marshmallows', synonyms: ['marshmallow', 'mäusespeck'], aisle: 'suesses', season: [], available: year(), diet: 'meat' },
+  { id: 'pancake-mischung', name: 'Pancake-Mischung', synonyms: ['pancake mix', 'pancake-mix', 'pancakemischung', 'pfannkuchenmischung'], aisle: 'backzutaten', season: [], available: year(), diet: 'vegetarian' },
+  { id: 'dulce-de-leche', name: 'Dulce de Leche', synonyms: ['manjar blanco', 'milchkaramell'], aisle: 'suesses', season: [], available: year(), diet: 'vegetarian' },
+  { id: 'graham-cracker', name: 'Graham Cracker', synonyms: ['graham crackers', 'grahamcracker', 'graham-cracker'], aisle: 'suesses', season: [], available: year(), diet: 'vegetarian' },
+  { id: 'maissirup', name: 'Maissirup', synonyms: ['corn syrup', 'light corn syrup'], aisle: 'suesses', season: [], available: year(), diet: 'vegan' },
+  { id: 'pekannuss', name: 'Pekannuss', synonyms: ['pekannüsse', 'pekannusskerne', 'pecannüsse', 'pecannuss', 'pecan', 'pecans'], aisle: 'trockenware', season: [], available: year(), diet: 'vegan' },
+  // Meat
+  { id: 'schweineschulter', name: 'Schweineschulter', synonyms: ['schweinebug', 'schulter vom schwein', 'boston butt', 'pork shoulder'], aisle: 'fleisch', season: [], available: year(), diet: 'meat' },
+  { id: 'spareribs', name: 'Spareribs', synonyms: ['spare ribs', 'schälrippchen', 'schweinerippchen', 'baby back ribs', 'babyback ribs'], aisle: 'fleisch', season: [], available: year(), diet: 'meat' },
+  { id: 'rinderbrust', name: 'Rinderbrust', synonyms: ['brisket', 'beef brisket'], aisle: 'fleisch', season: [], available: year(), diet: 'meat' },
+  { id: 'short-ribs', name: 'Short Ribs', synonyms: ['shortribs', 'beef short ribs', 'rinderrippen'], aisle: 'fleisch', season: [], available: year(), diet: 'meat' },
+  { id: 'flanksteak', name: 'Flanksteak', synonyms: ['flank steak', 'bavette'], aisle: 'fleisch', season: [], available: year(), diet: 'meat' },
+  { id: 'truthahn', name: 'Truthahn', synonyms: ['puter', 'turkey', 'ganzer truthahn'], aisle: 'fleisch', season: [], available: year(), diet: 'meat' },
+  // Drinks
+  { id: 'mate-tee', name: 'Mate-Tee', synonyms: ['mate', 'mate tee', 'yerba mate', 'mateblätter'], aisle: 'getraenke', season: [], available: year(), diet: 'vegan' },
+  { id: 'root-beer', name: 'Root Beer', synonyms: ['rootbeer', 'root-beer'], aisle: 'getraenke', season: [], available: year(), diet: 'vegan' },
+  { id: 'ginger-ale', name: 'Ginger Ale', synonyms: ['gingerale', 'ginger-ale'], aisle: 'getraenke', season: [], available: year(), diet: 'vegan' },
+  { id: 'bourbon', name: 'Bourbon', synonyms: ['bourbon whiskey', 'bourbon-whiskey'], aisle: 'getraenke', season: [], available: year(), diet: 'vegan' },
+  { id: 'tequila', name: 'Tequila', synonyms: ['tequila blanco'], aisle: 'getraenke', season: [], available: year(), diet: 'vegan' },
+];

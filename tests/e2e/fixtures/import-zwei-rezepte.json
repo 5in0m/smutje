@@ -1,0 +1,27 @@
+{
+  "format": "smutje.recipes",
+  "version": 1,
+  "recipes": [
+    {
+      "title": "Linsentopf PROJECT",
+      "basis": { "kind": "person" },
+      "ingredients": [
+        { "amount": 200, "unit": "g", "name": "Linsen" },
+        { "amount": 1, "unit": "bund", "name": "Testkraut PROJECT" }
+      ],
+      "steps": ["Linsen weich kochen.", "Kraut hacken und unterrühren."],
+      "tags": [],
+      "source": { "kind": "editor", "key": "e2e-import:PROJECT:linsentopf" },
+      "reviewNotes": []
+    },
+    {
+      "title": "Zwiebelkuchen PROJECT",
+      "basis": { "kind": "fixed", "amount": 1, "unit": "Blech" },
+      "ingredients": [{ "amount": 1, "unit": "kg", "name": "Zwiebeln" }],
+      "steps": ["Zwiebeln dünsten und auf dem Teig backen."],
+      "tags": ["Herbst"],
+      "source": { "kind": "editor", "key": "e2e-import:PROJECT:zwiebelkuchen" },
+      "reviewNotes": []
+    }
+  ]
+}

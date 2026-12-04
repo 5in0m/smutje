@@ -1,0 +1,19 @@
+# ADR-026 · Scannen: Kamera, Bibliothek und WebAssembly vom eigenen Server
+
+**Stand:** 23.11.2026 · **Status:** angenommen · **Schritt:** V3 · ergänzt ADR-001, ADR-003, ADR-012
+
+- **Anlass:** Vorrat, Korb und Erfassen (V3 bis V8) sollen Strichcodes mit der Kamera des iPhones lesen, in Safari und als App auf dem Home-Bildschirm. Safari bringt die `BarcodeDetector`-Schnittstelle nicht mit. Smutje lädt nichts von fremden Servern, und die CSP verbietet Ausführen von Daten als Code.
+- **Entscheidung:**
+  - **Bibliothek** `barcode-detector` **3.2.4** (MIT), dahinter `zxing-wasm` **3.1.7** (MIT; eingebaut ist zxing-cpp unter Apache-2.0). Beide stehen exakt gepinnt in `dependencies`, ohne Bauskript, und waren bei der Aufnahme 8 Tage alt (Mindestreife 7 Tage). Mitgezogen werden `type-fest` 5.10.0 (MIT oder CC0-1.0), `tagged-tag` 1.0.0 (MIT) und `@types/emscripten` 1.41.6 (MIT). `zxing-wasm` steht direkt drin, weil der Build seine `.wasm`-Datei kopiert und pnpm nur direkt eingetragene Pakete freigibt.
+  - **Einstieg:** `barcode-detector/ponyfill` (setzt nichts global). `src/ui/scan/scanner.ts` nimmt zuerst den `BarcodeDetector` des Browsers, wenn er `ean_13`, `ean_8`, `upc_a` und `qr_code` kann, sonst lädt er den Ponyfill per `import()` erst beim ersten Scan (eigener Chunk, ca. 1 MB WebAssembly kommen erst dann).
+  - **WebAssembly vom eigenen Server.** `zxing-wasm` schreibt eine jsDelivr-Adresse als Vorgabe für seine `.wasm`-Datei in den Code. Zwei Sicherungen: Das Vite-Plugin `zxingWasm` in `vite.config.ts` ersetzt diese Vorgabe beim Build durch `/wasm/<datei>`, kopiert `zxing_reader.wasm` nach `dist/wasm/` und liefert die Datei im Entwicklungsserver aus; zur Laufzeit setzt `prepareZXingModule({ overrides: { locateFile } })` den Ort noch einmal auf `ZXING_WASM_PATH` (`src/ui/scan/wasm-path.ts`). Ein Test in `scripts/vite-config.test.ts` baut die App und verlangt die Datei im Build und kein `jsdelivr` oder `unpkg` im Code. Der Server liefert `.wasm` als `application/wasm`; der Service Worker nimmt die Datei in seine Liste auf, damit V4 ohne Netz scannen kann.
+  - **CSP:** `script-src 'self' 'wasm-unsafe-eval'`, nur in `src/server/http/csp.ts` (Header und `<meta>` kommen von dort). `'wasm-unsafe-eval'` erlaubt nur das Übersetzen von WebAssembly, nicht `eval` und `new Function`; `'unsafe-eval'` steht nirgends (Test).
+  - **Kamera:** `Permissions-Policy: camera=(self), geolocation=(), microphone=()`. `getUserMedia` mit `facingMode: 'environment'`, ohne Ton; höchstens 5 Bilder je Sekunde; derselbe Code zählt innerhalb von 2 Sekunden nur einmal. Die Kamera geht aus, wenn die Ansicht verlassen wird und wenn die Seite verborgen ist (`visibilitychange`), und wieder an, wenn sie zurückkommt. Ohne `https` (außer `localhost`), ohne Gerät oder nach Ablehnung zeigt `ScanBox` nur das Eingabefeld.
+  - **Codes:** Was die Kamera oder das Feld liefert, geht durch `parseScan` (`src/domain/model/ean.ts`): Prüfziffer nach GS1, Normalform (UPC-A mit `0` davor, GTIN-14 ohne führende `0`). Aus QR-Codes wird nur die GTIN eines GS1 Digital Link gelesen; die Adresse wird nie aufgerufen oder angezeigt.
+- **Verworfen:**
+  - **`BarcodeDetector` allein:** fehlt in Safari auf iPhone und Mac und in Firefox.
+  - **`@zxing/library`:** reines JavaScript, wird nicht mehr gepflegt, auf dem Telefon langsamer.
+  - **`quagga2`:** nur eindimensionale Codes, kein QR.
+  - **zbar (`zbar.wasm` u. ä.):** LGPL, steht nicht auf der Liste erlaubter Lizenzen.
+  - **WebAssembly vom CDN** (Vorgabe der Bibliothek): fremdes Netzwerkziel (ARCHITECTURE.md §11), ohne Netz nicht verfügbar.
+- **Folgen:** Ein Update von `zxing-wasm` braucht dieselbe Prüfung; ändert sich die Form der Vorgabe-Adresse, schlägt der Build-Test an. Der Service Worker lädt die `.wasm`-Datei (ca. 950 KB) bei jeder neuen Version mit. V4 bis V8 nutzen `ScanBox` und `startScanner` unverändert.

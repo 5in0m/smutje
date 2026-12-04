@@ -1,0 +1,17 @@
+dist/
+/dist-server/
+/data/
+/.data-e2e/
+node_modules/
+pnpm-lock.yaml
+test-results/
+playwright-report/
+blob-report/
+coverage/
+privat/
+deploy*.md
+.claude/
+.claude/worktrees/
+
+# documentation is written by hand and by sessions; compact tables stay as they are (step 0)
+*.md

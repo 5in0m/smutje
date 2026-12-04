@@ -1,0 +1,18 @@
+# ADR-053 · Mindestvorrat statt „Immer da“
+
+**Stand:** 26.11.2026 · **Status:** angenommen · **Schritt:** V10
+
+- **Anlass:** „Immer da“ (`staple`) hing am einzelnen Vorratseintrag und hieß: nie abziehen, nie auf den Zettel, bei der Inventur immer stehen lassen. Damit merkte Smutje nie, dass etwas ausgeht, und eine neue Tüte Milch war wieder nicht „immer da“. Der Haushalt will sagen können: Milch darf nie leer sein, mindestens zwei Packungen (P34).
+- **Entscheidung:** (Nutzer, P34)
+  1. **Merkmal am Lebensmittel:** `keep?: { min?, unit? }` an `food` (auch am Haushaltsartikel). `keep: {}` heißt „Darf nie leer sein“ ohne Mindestmenge; `min` und `unit` gibt es nur zusammen (`keep-min-unit`). Ein Haushalt hält Milch, nicht eine bestimmte Tüte.
+  2. **Zählen:** über alle Vorratseinträge des Lebensmittels an allen Lagerorten, Tiefkühler eingeschlossen; Reste zählen nicht. Ist `unit` eine Packungseinheit (`packung`, `flasche`, `dose`, `becher`, `stueck`), zählen nur geschlossene Packungen: bei einem Produkt mit dieser Zähleinheit nach `stockView`, sonst ein Eintrag genau in dieser Einheit, abgerundet. Die angebrochene Packung ist schon „in Gebrauch“. Sonst zählt alles derselben Einheitenfamilie, umgerechnet. Ohne Mindestmenge ist etwas knapp, wenn kein Eintrag da ist. Die reine Funktion `shortOfKeep` liefert das, sortiert nach Name.
+  3. **Zettel füllt auf:** `buildShoppingList` rechnet je Lebensmittel mit Mindestmenge `max(0, Rezept − offen) + Mindestmenge − geschlossen` in der Einheit der Zeile; eine Packungseinheit geht dabei in den Inhalt des Produkts, dessen Zähleinheit sie ist (2 Packungen → 2000 ml). Ohne Rezept entsteht eine eigene Zeile mit `recipeIds: []`; jede Zeile, die auffüllt, trägt `keep: true`. Ohne Mindestmenge: ein Eintrag lässt die Zeilen des Lebensmittels wegfallen (wie früher „Immer da“), kein Eintrag bringt eine Zeile ohne Menge (bei einem Produkt mit Inhalt eine Packung).
+  4. **Lagerort am Lebensmittel:** `locationId?` an `food`; `locationFor` nimmt ihn, wenn es ihn gibt, sonst den Vorschlag aus der Abteilung. Einlagern, Korb, Buchen, Freitext, „Zuordnung nachholen“ und „Alles neu zuordnen“ nutzen `locationFor`; die Oberfläche folgt in V11. Ein unbekannter Ort beim Speichern ist `unknown-location`.
+  5. **Umzug beim Start:** `migrateStaples` (Command `pantry.migrateStaples`) gibt jedem Lebensmittel eines Eintrags mit `staple: true` `keep: {}`, falls es noch kein `keep` hat, und schreibt danach jeden Eintrag mit `staple` ohne das Feld; idempotent, ins Protokoll gehen nur Zahlen. Danach hat `staple` keine Wirkung: Kochen zieht ab, die Inventur nimmt nicht abgehakte Einträge heraus.
+  6. **„Heute“ fragt:** Die Anzeige „Wird knapp“ schreibt nichts von selbst; erst der Knopf „Auf die Einkaufsliste“ (V11).
+- **Verworfen:** Mindestmenge je Vorratseintrag (ein Eintrag verschwindet, wenn er aufgebraucht ist). Angebrochene Packungen mitzählen (die letzte offene Tüte hieße „genug da“). Nur ein Lagerort (Butter im Tiefkühler zählt mit). Den Zettel beim Verbrauch von selbst ändern (Falle P6: der Zettel ändert sich nie von selbst).
+- **Folgen:**
+  - `keep` und `locationId` gehören zum Lebensmittel und liegen wie dieses unverschlüsselt; sie bleiben bei „Auf Vorgabe zurücksetzen“ und beim Nachziehen geänderter Vorgaben. An MCP und die KI gehen sie nicht.
+  - **Alte App im Cache:** `keep` an Einkaufszeilen und an Lebensmitteln im Schnappschuss lässt eine ältere App mit `sync.failedOutdated` scheitern, bis „Jetzt laden“ getippt ist (Falle P6).
+  - Ein Vorratseintrag ohne Lebensmittel verliert „Immer da“ ohne Ersatz.
+  - Wer Vorrat, Kochen, Inventur oder Zettel ändert, sucht nicht mehr `staple`, sondern `keep` und `shortOfKeep` (Falle P34).

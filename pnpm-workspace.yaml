@@ -1,0 +1,9 @@
+# pnpm settings (ADR-001): exact versions, minimum release age, no dependency build scripts.
+# The advisory below hits build tooling only (minimatch inside ESLint, which still requires major version 10;
+# the fix is in 11) and never ships in the app. Remove it, and the same flag in package.json, once ESLint uses a fixed version.
+minimumReleaseAge: 10080
+savePrefix: ''
+onlyBuiltDependencies: []
+auditConfig:
+  ignoreGhsas:
+    - GHSA-g3hv-75wg-m249

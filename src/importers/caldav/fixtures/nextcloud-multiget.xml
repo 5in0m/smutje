@@ -1,0 +1,24 @@
+<?xml version="1.0"?>
+<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav">
+  <d:response>
+    <d:href>/remote.php/dav/calendars/haushalt/smutje/meal-2.ics</d:href>
+    <d:propstat>
+      <d:prop>
+        <d:getetag>"etag-neu"</d:getetag>
+        <cal:calendar-data>BEGIN:VCALENDAR&#13;
+VERSION:2.0&#13;
+BEGIN:VEVENT&#13;
+UID:meal-2@smutje&#13;
+DTSTART:20261205T170000Z&#13;
+DTEND:20261205T180000Z&#13;
+SUMMARY:Abendessen: Linsen &amp; Reis&#13;
+X-SMUTJE-KIND:meal&#13;
+X-SMUTJE-ID:2&#13;
+END:VEVENT&#13;
+END:VCALENDAR&#13;
+</cal:calendar-data>
+      </d:prop>
+      <d:status>HTTP/1.1 200 OK</d:status>
+    </d:propstat>
+  </d:response>
+</d:multistatus>

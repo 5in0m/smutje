@@ -1,0 +1,52 @@
+{
+  "name": "smutje",
+  "version": "0.9.0",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-or-later",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/5in0m/smutje"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.ts",
+    "cli": "node scripts/cli-dev.ts",
+    "build": "vite build && vite build --ssr",
+    "start": "node dist-server/main.js",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.sw.json --noEmit && svelte-check --fail-on-warnings",
+    "lint": "eslint . --max-warnings 0 && prettier --check .",
+    "format": "prettier --write .",
+    "check:licenses": "node scripts/check-licenses.ts",
+    "audit:deps": "pnpm audit --ignore GHSA-g3hv-75wg-m249",
+    "check": "pnpm typecheck && pnpm lint && pnpm test && pnpm audit:deps && pnpm check:licenses",
+    "verify": "node scripts/verify.ts",
+    "e2e:port": "node scripts/e2e-port.ts",
+    "deploy:server": "bash scripts/deploy-server.sh"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.64.1",
+    "@sveltejs/vite-plugin-svelte": "7.3.1",
+    "@types/node": "26.6.6",
+    "eslint": "10.14.0",
+    "eslint-plugin-svelte": "3.24.0",
+    "globals": "17.14.0",
+    "prettier": "3.9.10",
+    "prettier-plugin-svelte": "4.1.1",
+    "svelte": "5.57.3",
+    "svelte-check": "4.7.8",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.72.1",
+    "vite": "8.3.6",
+    "vitest": "5.1.0"
+  },
+  "dependencies": {
+    "barcode-detector": "3.2.4",
+    "fast-xml-parser": "5.12.1",
+    "zod": "4.6.7",
+    "zxing-wasm": "3.1.7"
+  }
+}

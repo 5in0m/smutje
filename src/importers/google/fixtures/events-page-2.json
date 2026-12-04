@@ -1,0 +1,5 @@
+{
+  "kind": "calendar#events",
+  "nextSyncToken": "sync-erfunden-1",
+  "items": [{ "id": "ev-weg", "status": "cancelled" }]
+}

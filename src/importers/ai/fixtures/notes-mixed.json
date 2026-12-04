@@ -1,0 +1,24 @@
+{
+  "changes": [
+    {
+      "kind": "kitchen-note",
+      "ingredient": null,
+      "amount": null,
+      "unit": null,
+      "name": null,
+      "step": null,
+      "text": "Mit Vanillesoße servieren",
+      "why": null
+    },
+    {
+      "kind": "step-note",
+      "ingredient": null,
+      "amount": null,
+      "unit": null,
+      "name": null,
+      "step": 42,
+      "text": "Diesen Schritt gibt es nicht",
+      "why": null
+    }
+  ]
+}

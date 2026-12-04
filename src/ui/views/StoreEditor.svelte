@@ -1,0 +1,363 @@
+<!-- Creates, changes or deletes a store: name, order of the aisles with up and down, the foods bought there; only with a connection (ARCHITECTURE.md §8, ADR-014). -->
+<script lang="ts">
+  import { tip } from '../tip.ts';
+  import LoadFailed from '../components/LoadFailed.svelte';
+  import Trash from '../icons/Trash.svelte';
+  import Close from '../icons/Close.svelte';
+  import Check from '../icons/Check.svelte';
+  import { untrack } from 'svelte';
+  import {
+    conflictResponse,
+    invalidResponse,
+    writeResponse,
+  } from '../../domain/contract/recipes.ts';
+  import { storeListResponse } from '../../domain/contract/stores.ts';
+  import type { Aisle, Food } from '../../domain/model/schema.ts';
+  import { aisleOrderOf } from '../../domain/model/stores.ts';
+  import type { SyncArea } from '../../domain/offline/news.ts';
+  import { getJson, sendJson } from '../api/client.ts';
+  import { de } from '../i18n/de.ts';
+  import type { LocalStore } from '../local/store.ts';
+  import type { Notify } from '../notice.ts';
+  import { readRecipeSnapshot } from '../offline/recipes-local.ts';
+  import type { PullResult } from '../offline/sync.ts';
+  import { chosenFoods, foodMatches, moveAisle } from '../store-form.ts';
+
+  let {
+    id,
+    notify,
+    navigate,
+    store,
+    offline,
+    onPull,
+  }: {
+    id: string | undefined;
+    notify: Notify;
+    navigate: (path: string) => void;
+    store: LocalStore;
+    offline: boolean;
+    onPull: (area: SyncArea) => Promise<PullResult>;
+  } = $props();
+
+  let status = $state<'loading' | 'ready' | 'missing' | 'offline'>('loading');
+  let name = $state('');
+  let aisles = $state<Aisle[]>(aisleOrderOf(undefined));
+  let foodIds = $state<string[]>([]);
+  let version = $state(0);
+  let foods = $state<Food[]>([]);
+  let query = $state('');
+  let nameError = $state('');
+  let message = $state('');
+  let changed = $state(false);
+  let busy = $state(false);
+
+  const matches = $derived(foodMatches(foods, query, foodIds));
+  const chosen = $derived(chosenFoods(foods, foodIds));
+
+  /** The store from the server; the foods from the recipe copy on the device. */
+  /** Counts the reads; a failed read shows the hint instead of „Lädt …“ forever (X5). */
+  let loadRun = 0;
+  let loadFailed = $state(false);
+
+  async function load(): Promise<void> {
+    const run = ++loadRun;
+    loadFailed = false;
+    try {
+      await loadOnce();
+    } catch {
+      if (run === loadRun) loadFailed = true;
+    }
+  }
+
+  async function loadOnce(): Promise<void> {
+    status = 'loading';
+    foods = (await readRecipeSnapshot(store))?.foods ?? [];
+    if (id === undefined) {
+      status = 'ready';
+      return;
+    }
+    const result = await getJson('/api/stores', storeListResponse);
+    if (!result.ok) {
+      status = result.status === 0 ? 'offline' : 'missing';
+      return;
+    }
+    const found = result.value.stores.find((entry) => entry.store.id === id);
+    if (found === undefined) {
+      status = 'missing';
+      return;
+    }
+    name = found.store.name;
+    aisles = aisleOrderOf(found.store);
+    foodIds = [...found.store.foodIds];
+    version = found.version;
+    status = 'ready';
+  }
+
+  $effect(() => {
+    untrack(() => void load());
+  });
+
+  function toggle(foodId: string, on: boolean): void {
+    foodIds = on ? [...foodIds, foodId] : foodIds.filter((other) => other !== foodId);
+  }
+
+  /** After every write the device takes the shopping list again, which carries the stores. */
+  async function done(text: string, tx: number | null): Promise<void> {
+    notify(text, tx, 'shopping');
+    await onPull('shopping');
+    navigate('/laeden');
+  }
+
+  async function save(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    nameError = '';
+    message = '';
+    if (name.trim() === '') {
+      nameError = de.findings.too_small;
+      return;
+    }
+    busy = true;
+    changed = false;
+    const body = { name: name.trim(), aisleOrder: aisles, foodIds };
+    const result =
+      id === undefined
+        ? await sendJson('POST', '/api/stores', { store: body }, writeResponse)
+        : await sendJson(
+            'PUT',
+            `/api/stores/${encodeURIComponent(id)}`,
+            { store: body, version },
+            writeResponse,
+          );
+    busy = false;
+    if (result.ok) await done(de.undo.saved, result.value.tx);
+    else await failed(result.status, result.body);
+  }
+
+  async function remove(): Promise<void> {
+    if (id === undefined) return;
+    busy = true;
+    const path = `/api/stores/${encodeURIComponent(id)}?version=${String(version)}`;
+    const result = await sendJson('DELETE', path, undefined, writeResponse);
+    busy = false;
+    if (result.ok) await done(de.undo.saved, result.value.tx);
+    else await failed(result.status, result.body);
+  }
+
+  async function failed(code: number, body: unknown): Promise<void> {
+    if (code === 422 && invalidResponse.safeParse(body).success) {
+      message = de.findings.other;
+    } else if (code === 409 && conflictResponse.safeParse(body).success) {
+      await load();
+      changed = true;
+    } else if (code === 404) {
+      status = 'missing';
+    } else {
+      message = code === 0 ? de.pantry.needOnline : de.errors.network;
+    }
+  }
+</script>
+
+<section aria-labelledby="store-editor-title" class="page">
+  <h2 id="store-editor-title">{id === undefined ? de.stores.new : de.stores.title}</h2>
+
+  {#if changed}<p class="notice" role="status">{de.editor.changedElsewhere}</p>{/if}
+  {#if offline}<p class="message" role="status">{de.pantry.needOnline}</p>{/if}
+
+  {#if loadFailed}
+    <LoadFailed onRetry={() => void load()} />
+  {:else if status === 'loading'}
+    <p>{de.recipes.loading}</p>
+  {:else if status === 'offline'}
+    <p class="empty">{de.pantry.needOnline}</p>
+  {:else if status === 'missing'}
+    <p role="alert">{de.errors.network}</p>
+  {:else}
+    <form onsubmit={save} novalidate>
+      <label>
+        {de.stores.field.name}
+        <input
+          bind:value={name}
+          name="name"
+          autocomplete="off"
+          maxlength="60"
+          aria-invalid={nameError ? 'true' : undefined}
+          aria-describedby={nameError ? 'error-name' : undefined}
+        />
+        {#if nameError}<span class="error" id="error-name">{nameError}</span>{/if}
+      </label>
+
+      <fieldset>
+        <legend>{de.stores.field.aisles}</legend>
+        <ol class="aisles">
+          {#each aisles as aisle, index (aisle)}
+            <li>
+              <span class="aisle">{de.aisles[aisle]}</span>
+              <button
+                use:tip={de.tips.stores.up}
+                type="button"
+                class="move"
+                aria-label={`${de.stores.up}: ${de.aisles[aisle]}`}
+                disabled={index === 0}
+                onclick={() => (aisles = moveAisle(aisles, index, -1))}>↑</button
+              >
+              <button
+                use:tip={de.tips.stores.down}
+                type="button"
+                class="move"
+                aria-label={`${de.stores.down}: ${de.aisles[aisle]}`}
+                disabled={index === aisles.length - 1}
+                onclick={() => (aisles = moveAisle(aisles, index, 1))}>↓</button
+              >
+            </li>
+          {/each}
+        </ol>
+      </fieldset>
+
+      <fieldset>
+        <legend>{de.stores.field.foods}</legend>
+        {#if chosen.length > 0}
+          <ul class="foods">
+            {#each chosen as food (food.id)}
+              <li>
+                <label class="choice">
+                  <input
+                    type="checkbox"
+                    checked
+                    onchange={() => {
+                      toggle(food.id, false);
+                    }}
+                  />
+                  {food.name}
+                </label>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        <input
+          bind:value={query}
+          type="search"
+          name="food-search"
+          autocomplete="off"
+          aria-label={de.stores.field.foods}
+        />
+        {#if matches.length > 0}
+          <ul class="foods">
+            {#each matches as food (food.id)}
+              <li>
+                <label class="choice">
+                  <input
+                    type="checkbox"
+                    onchange={() => {
+                      toggle(food.id, true);
+                    }}
+                  />
+                  {food.name}
+                </label>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </fieldset>
+
+      {#if message}<p class="message" role="alert">{message}</p>{/if}
+
+      <div class="button-row">
+        <button
+          use:tip={de.tips.common.save}
+          type="submit"
+          class="primary"
+          disabled={busy || offline}><Check />{de.stores.save}</button
+        >
+        <a use:tip={de.tips.common.leave} class="button ghost" href="/laeden"
+          ><Close />{de.editor.cancel}</a
+        >
+        {#if id !== undefined}
+          <button
+            use:tip={de.tips.stores.delete}
+            type="button"
+            class="danger"
+            onclick={remove}
+            disabled={busy || offline}
+            ><Trash />
+            {de.stores.delete}
+          </button>
+        {/if}
+      </div>
+    </form>
+  {/if}
+</section>
+
+<style>
+  form {
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+  fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  legend {
+    margin-bottom: 0.5rem;
+    font-weight: 600;
+  }
+  .aisles,
+  .foods {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+  }
+  .aisles li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.25rem 0.5rem;
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+  .aisle {
+    flex: 1;
+  }
+  .move {
+    width: 44px;
+    min-width: 44px;
+    padding: 0;
+  }
+  label.choice {
+    flex-direction: row;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 44px;
+  }
+  label.choice input {
+    width: 1.25rem;
+    min-height: 1.25rem;
+    height: 1.25rem;
+    margin: 0;
+  }
+  .error,
+  .message {
+    color: var(--danger);
+    font-weight: 600;
+  }
+  .notice {
+    padding: 0.5rem 1rem;
+    border-left: 4px solid var(--accent);
+    background: var(--surface);
+  }
+  .empty {
+    color: var(--muted);
+  }
+</style>

@@ -1,0 +1,36 @@
+# Smutje for your own household, without a reverse proxy (ADR-034, ADR-067, docs/SELBST-BETREIBEN.md).
+# From the source folder, ready image: docker compose -f deploy/compose.selbst.yml pull, then up -d
+# Built from source instead: docker compose -f deploy/compose.selbst.yml up -d --build
+# A fixed project name, so container and data volume do not depend on the folder name.
+name: smutje
+
+services:
+  smutje:
+    # Published on every version tag (ADR-067). With both image and build, Compose pulls the image when it is
+    # missing and builds only with --build or when the registry has none; a build is tagged with this name.
+    image: ghcr.io/5in0m/smutje:latest
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.selbst
+    restart: unless-stopped
+    # Relative to this file: the .env lies in the source folder, next to deploy/.
+    env_file:
+      - path: ../.env
+        required: true
+    ports:
+      - '8080:8080'
+    read_only: true
+    tmpfs:
+      - /tmp
+    volumes:
+      - 'smutje-data:/data'
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8080/api/health']
+      interval: 30s
+
+volumes:
+  smutje-data:

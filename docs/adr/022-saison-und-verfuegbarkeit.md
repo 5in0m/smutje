@@ -1,0 +1,12 @@
+# ADR-022 · Saison, Verfügbarkeit und Lebensmittel in der Datenbank
+
+**Stand:** 20.11.2026 · **Status:** angenommen · **Schritt:** 7c, 7d
+
+- **Anlass:** Wunsch des Nutzers (P11). Die Saison soll in der App änderbar sein. Und „hat Saison“ sagt nicht, ob man etwas kaufen kann: Spargel gibt es außerhalb der Saison kaum, Äpfel das ganze Jahr.
+- **Entscheidung:**
+  - (Nutzer) Saison und Verfügbarkeit sind getrennte Monatslisten, die Saison liegt in der Verfügbarkeit. Die Startwerte: alles ganzjährig verfügbar, außer zehn Lebensmitteln, bei denen die Verfügbarkeit der Saison entspricht (Stachelbeere, Mirabelle, Quitte, Rhabarber, Grünkohl, Spargel, Pfifferling, Steinpilz, Topinambur, Bärlauch).
+  - (Nutzer) Wirkung: Die Saison ist ein Gewicht unter mehreren für Vorschläge (Zahlen P9). Ein Rezept mit einer Zutat, die am geplanten Tag nicht verfügbar ist und nicht im Vorrat liegt, schlägt Smutje beim automatischen Planen nicht vor. Von Hand geplant geht es, mit Hinweis; die Einkaufsliste zeigt einen Hinweis (Texte P6).
+  - (Nutzer) Der Katalog im Code ist die Vorgabe, die Datenbank die Wahrheit (ab 7d): Dokumentart `food`, Kennung ist das Kürzel (`FoodId`), unverschlüsselt, denn es sind keine persönlichen Daten. Beim Start legt der Server alle Lebensmittel der Vorgabe an, die in der Datenbank fehlen, auch neue aus späteren Versionen (ein Command `food.seed`). Was in der Datenbank steht, ändert kein Update. „Auf Vorgabe zurücksetzen“ schreibt je Lebensmittel den Wert der Vorgabe. Die Lebensmittel kommen mit dem Schnappschuss der Rezepte aufs Gerät (ADR-017); geändert wird nur mit Verbindung.
+  - (Nutzer) Eine eigene Seite „Lebensmittel“ in der App plant P6b.
+- **Verworfen:** Drei Stufen statt Monaten (zu grob: „ab März aus Italien“ lässt sich nicht sagen); Monate mit zwei Stufen (mehr Pflege, mehr Logik in P9); in der Datenbank nur Abweichungen von der Vorgabe (zwei Quellen, die man überall zusammenrechnen müsste); einmalige Übernahme beim ersten Start (neue Einträge aus Updates kämen nicht an); Saison von Hand abgleichen (Schritt 7b; der Nutzer hat keine Korrekturen).
+- **Folgen:** Bessere Vorgabewerte aus einem Update erreichen eine bestehende Installation nicht von selbst, nur über „Auf Vorgabe zurücksetzen“. Rezepte verweisen weiter über `foodId` und bleiben bei Änderungen eines Lebensmittels unberührt. Eigene Lebensmittel und Schreibvarianten (P6) werden Dokumente derselben Art; „zurücksetzen“ gibt es für sie nicht.

@@ -1,0 +1,32 @@
+# Secret scan of the public export (scripts/publish.sh, ADR-066): the default rules of gitleaks
+# plus a few exceptions for values that are made up for tests. Each exception says why.
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "erfunden, Test: made-up AI key in the unit test of the key hint"
+condition = "AND"
+paths = ['''(^|/)src/domain/ai/config\.test\.ts$''']
+regexes = ['''sk-or-v1-erfunden-1234''']
+
+[[allowlists]]
+description = "erfunden, Test: data key of 43 'A' for the container check"
+condition = "AND"
+paths = ['''(^|/)scripts/container-check\.sh$''']
+regexes = ['''A{43}''']
+
+[[allowlists]]
+description = "erfunden, Test: made-up passwords, keys and tokens carry the word 'erfunden' in the value"
+regexTarget = "match"
+regexes = ['''erfunden''']
+
+[[allowlists]]
+description = "not a secret: the alphabet for generated passwords"
+condition = "AND"
+paths = ['''(^|/)src/app/auth\.ts$''']
+regexes = ['''^ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789$''']
+
+[[allowlists]]
+description = "package checksums, not secrets"
+paths = ['''(^|/)pnpm-lock\.yaml$''']

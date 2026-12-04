@@ -1,0 +1,5 @@
+BLS Code,Lebensmittelbezeichnung,Food name,ENERCC Energie (Kilokalorien) [kcal/100g],ENERCC Datenherkunft,"PROT625 Protein (Nx6,25) [g/100g]",FAT Fett [g/100g],"CHO Kohlenhydrate, verfügbar [g/100g]","FIBT Ballaststoffe, gesamt [g/100g]",NA Natrium [mg/100g],"SUGAR Zucker (Mono- und Disaccharide), gesamt [g/100g]","FASAT Fettsäuren, gesättigt, gesamt [g/100g]"
+Z100000,Erfundener Apfel roh,Invented apple raw,52.4,Analyse,0.34,0.21,11.66,2.04,1,10.46,0.04
+Z200000,Erfundene Butter,Invented butter,741,Analyse,0.7,81.04,TR,<LOD,640,<LOQ,52.16
+Z300000,Erfundener Eintrag ohne Natrium,Invented entry without sodium,100,Analyse,1,1,1,1,-,1,0.5
+Z400000,Erfundene Zahlenschreibweise,Invented number format,1.2E2,Analyse,7.0000000000000001E-3,0.06,59.9,0,12,59.9,2.5E-2
