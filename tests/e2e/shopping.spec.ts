@@ -1,9 +1,10 @@
-// The shopping list in the browser: create it from the plan, tick off, send, a conflict of two devices, sorted for a store with „Anderswo planen“, suggestions while typing, writing down without network, and the evaluation of what was bought (ADR-013, ADR-014, ADR-017, ADR-035, ADR-043).
+// The shopping list in the browser: create it from the plan, tick off, send, remove an own line (E15), set its amount later (E17), a conflict of two devices, sorted for a store with „Anderswo planen“, suggestions while typing, writing down without network, and the evaluation of what was bought (ADR-013, ADR-014, ADR-017, ADR-035, ADR-043).
 // Chrome only: there is one list per household, and the browsers share one server.
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { shoppingSnapshotResponse } from '../../src/domain/contract/shopping.ts';
 import { de, fill } from '../../src/ui/i18n/de.ts';
+import { lineAmountText } from '../../src/ui/shopping-view.ts';
 import { expectTidyLayout } from './layout.ts';
 import {
   createPlanEntry,
@@ -543,6 +544,44 @@ test('suggestions while typing: a spelling, a line already there, a product, new
   ).toHaveAccessibleName(new RegExp(`^${product}`));
 });
 
+test.describe('with a finger', () => {
+  // The list is shared, so this runs in chrome like the rest of the file, with touch as on a phone (E14).
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 412, height: 839 } });
+
+  test('a suggestion can be chosen with a finger tap (E14)', async ({ page, hasTouch }) => {
+    expect(hasTouch).toBe(true);
+    await login(page);
+    await planToday(page, ['Mehl Tippprobe']);
+    await createShoppingList(page);
+    await syncShopping(page);
+
+    const field = page.getByRole('combobox', { name: de.shopping.addName });
+    const options = page
+      .getByRole('listbox', { name: de.shopping.suggest.label })
+      .getByRole('option');
+    const leek = page
+      .getByRole('region', { name: de.aisles.gemuese })
+      .getByRole('checkbox', { name: /^Lauch,/ });
+
+    // A tap on the first suggestion chooses it, not the text as typed.
+    await field.fill('Porr');
+    await expect(options.first()).toHaveAccessibleName(/^Lauch, Gemüse/);
+    await options.first().tap();
+    await expect(leek).toBeVisible();
+    await expect(field).toHaveValue('');
+    await expect(field).toBeFocused();
+
+    // A tap on another suggestion chooses that one.
+    await field.fill('Zwiebel');
+    await expect(options.nth(1)).toBeVisible();
+    const label = (await options.nth(1).getAttribute('aria-label')) ?? '';
+    const name = (label.split(',')[0] ?? '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    await options.nth(1).tap();
+    await expect(page.getByRole('checkbox', { name: new RegExp(`^${name},`) })).toHaveCount(1);
+    await expect(field).toHaveValue('');
+  });
+});
+
 test('written down without network, ticked off, sent: added first, then booked (E7)', async ({
   page,
   context,
@@ -590,4 +629,114 @@ test('written down without network, ticked off, sent: added first, then booked (
   await expect(page.getByRole('listitem').filter({ hasText: new RegExp(`^${name}`) })).toHaveCount(
     1,
   );
+});
+
+test('removes an own line and brings it back with undo (E15)', async ({ page }) => {
+  const name = `Löschtest ${test.info().project.name}`;
+  const fromPlan = 'Löschprobe Plan';
+  await login(page);
+  await planToday(page, [fromPlan]);
+  await createShoppingList(page);
+  await syncShopping(page);
+
+  const field = page.getByRole('combobox', { name: de.shopping.addName });
+  await field.fill(name);
+  await field.press('Enter');
+  await expect(lineButton(page, name)).toBeVisible();
+  await lineItem(page, name)
+    .getByRole('button', { name: /^Mehr zu / })
+    .click();
+  await lineItem(page, name).getByRole('button', { name: de.shopping.menu.remove }).click();
+  await expect(lineButton(page, name)).toHaveCount(0);
+  const toast = page.getByRole('status').filter({ hasText: fill(de.shopping.removed, { name }) });
+  await expect(toast).toBeVisible();
+  await expect(field).toBeFocused();
+
+  await toast.getByRole('button', { name: de.undo.undo }).click();
+  await expect(lineButton(page, name)).toBeVisible();
+
+  // A line from the plan has no „Löschen“.
+  await lineItem(page, fromPlan)
+    .getByRole('button', { name: /^Mehr zu / })
+    .click();
+  const planItem = lineItem(page, fromPlan);
+  await expect(planItem.getByRole('button', { name: de.shopping.menu.notBought })).toBeVisible();
+  await expect(planItem.getByRole('button', { name: de.shopping.menu.remove })).toHaveCount(0);
+});
+
+test('sets the amount of an own line later (E17)', async ({ page }) => {
+  const name = `Mengentest ${test.info().project.name}`;
+  await login(page);
+  await planToday(page, ['Mengenprobe Plan']);
+  await createShoppingList(page);
+  await syncShopping(page);
+
+  const field = page.getByRole('combobox', { name: de.shopping.addName });
+  await field.fill(name);
+  await field.press('Enter');
+  await expect(lineButton(page, name)).toBeVisible();
+  const setAmount = async (value: string): Promise<void> => {
+    await lineItem(page, name)
+      .getByRole('button', { name: /^Mehr zu / })
+      .click();
+    await lineItem(page, name)
+      .getByRole('button', { name: de.shopping.menu.amount, exact: true })
+      .click();
+    const input = lineItem(page, name).getByLabel(de.shopping.amountLabel);
+    await input.fill(value);
+    await lineItem(page, name).getByRole('button', { name: de.shopping.save }).click();
+  };
+
+  await setAmount('1 kg');
+  await expect(page.getByRole('checkbox', { name: new RegExp(`^${name}, 1 kg,`) })).toBeVisible();
+
+  await setAmount('');
+  await expect(page.getByRole('checkbox', { name: new RegExp(`^${name}, 1 kg`) })).toHaveCount(0);
+  await expect(lineButton(page, name)).toBeVisible();
+});
+
+test('takes the amount from the typed text (E16)', async ({ page }) => {
+  await login(page);
+  await planToday(page, ['Mengenprobe']);
+  await createShoppingList(page);
+  await syncShopping(page);
+
+  const field = page.getByRole('combobox', { name: de.shopping.addName });
+  const options = page
+    .getByRole('listbox', { name: de.shopping.suggest.label })
+    .getByRole('option');
+
+  // The amount in front: the hint says it, the line has it, in its aisle. Earlier tests plan
+  // Mehl and Zucker for today, so lines of them in grams are there already; Dinkelmehl is not.
+  await field.fill('500 g Dinkelmehl');
+  await expect(page.locator('#shopping-add-maps')).toHaveText(
+    new RegExp(`^${fill(de.shopping.suggest.amount, { menge: '500 g' })} · `),
+  );
+  await field.press('Enter');
+  await expect(
+    page
+      .getByRole('region', { name: de.aisles.backzutaten })
+      .getByRole('checkbox', { name: /^Dinkelmehl, 500 g,/ }),
+  ).toBeVisible();
+
+  // The amount at the end goes with a chosen suggestion.
+  await field.fill('Porr 2 Stück');
+  await expect(options.first()).toHaveAccessibleName(/^Lauch, Gemüse/);
+  await options.first().click();
+  const amount = lineAmountText({
+    key: 'lauch|stueck',
+    name: 'Lauch',
+    amount: 2,
+    unit: 'stueck',
+    aisle: 'gemuese',
+    inPantry: false,
+    manual: true,
+    recipeIds: [],
+    addedAt: '2026-12-05T10:00:00.000Z',
+  });
+  await expect(
+    page
+      .getByRole('region', { name: de.aisles.gemuese })
+      .getByRole('checkbox', { name: new RegExp(`^Lauch, ${amount},`) }),
+  ).toBeVisible();
 });

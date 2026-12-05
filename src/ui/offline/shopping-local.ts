@@ -18,6 +18,7 @@ import type {
 } from '../../domain/model/schema.ts';
 import type { UnitCode } from '../../domain/model/units.ts';
 import { canTransition, lineKey, lineState, productFields } from '../../domain/model/shopping.ts';
+import { packsOfProduct } from '../../domain/model/shopping-product.ts';
 import { plannedStoreId } from '../../domain/model/stores.ts';
 import { byCreatedAt, type LocalStore, type PendingChange } from '../local/store.ts';
 import type { DeviceState } from './device.ts';
@@ -133,13 +134,17 @@ export function pendingOfAdd(add: PendingAdd): PendingChange {
 function pendingLine(add: PendingAdd, catalog: Catalog): ShoppingLine {
   const foodId = foodIdOf(add, catalog);
   const product = catalog.products.find((entry) => entry.id === add.productId);
+  const packs =
+    product !== undefined && add.amount !== undefined
+      ? (packsOfProduct({ amount: add.amount, unit: add.unit }, product) ?? 1)
+      : 1;
   return {
     key: add.key,
     name: add.name,
     ...(foodId === undefined ? {} : { foodId }),
     ...(add.amount === undefined ? {} : { amount: add.amount }),
     ...(add.unit === undefined ? {} : { unit: add.unit }),
-    ...(product === undefined ? {} : productFields(product, 1)),
+    ...(product === undefined ? {} : productFields(product, packs)),
     aisle: catalog.foods.find((food) => food.id === foodId)?.aisle ?? 'sonstiges',
     inPantry: false,
     manual: true,

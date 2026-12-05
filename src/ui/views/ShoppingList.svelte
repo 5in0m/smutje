@@ -391,6 +391,28 @@
     if (area === 'pantry') await onPull('pantry');
   }
 
+  /** Removes an own line on the server; the notice offers „Rückgängig“ (E15). */
+  async function removeLine(view: LineView): Promise<void> {
+    message = '';
+    if (entry === undefined) return;
+    const result = await sendJson(
+      'POST',
+      `/api/shopping/lists/${encodeURIComponent(entry.list.id)}/lines/remove`,
+      { version: entry.version, key: view.line.key },
+      writeResponse,
+    );
+    if (!result.ok) {
+      message = result.status === 0 ? de.shopping.needOnline : de.shopping.failed;
+      return;
+    }
+    const text = fill(de.shopping.removed, { name: view.line.name });
+    notify(text, result.value.tx, 'shopping');
+    await afterServer(result.value.tx, 'shopping');
+    await tick();
+    document.querySelector<HTMLElement>('#shopping-add')?.focus();
+    await announce(text);
+  }
+
   /**
    * Sends a typed or chosen line (E6); without network it waits on the device and goes out with
    * „Senden“ (ADR-043). `true` when it is on the list.
@@ -469,6 +491,7 @@
                   onStatus={(status: LineStatus) => setStatus(view, status)}
                   onTakeBack={() => takeBack(view)}
                   onChanged={afterServer}
+                  onRemove={() => removeLine(view)}
                 />
               {/if}
             {/snippet}

@@ -1,4 +1,4 @@
-<!-- Menu of one line: not bought, back to planned, plan elsewhere, take back (unsent only); price and product change online (ADR-012, ADR-013, ADR-014, ADR-017). -->
+<!-- Menu of one line: not bought, back to planned, plan elsewhere, take back (unsent only); price and product change, removing an own line (E15) and its amount (E17) online (ADR-012, ADR-013, ADR-014, ADR-017). -->
 <script lang="ts">
   import { tip } from '../tip.ts';
   import Close from '../icons/Close.svelte';
@@ -7,20 +7,23 @@
   import Pencil from '../icons/Pencil.svelte';
   import Undo from '../icons/Undo.svelte';
   import Store from '../icons/Store.svelte';
+  import Trash from '../icons/Trash.svelte';
   import {
     productListResponse,
     setPriceResponse,
     type ProductEntry,
   } from '../../domain/contract/products.ts';
-  import { writeResponse } from '../../domain/contract/recipes.ts';
+  import { invalidResponse, writeResponse } from '../../domain/contract/recipes.ts';
   import type { ShoppingListEntry } from '../../domain/contract/shopping.ts';
   import { currentPrice } from '../../domain/model/product.ts';
   import type { LineStatus } from '../../domain/model/schema.ts';
   import { canTransition } from '../../domain/model/shopping.ts';
+  import { parseAmountField } from '../../domain/model/shopping-input.ts';
   import { getJson, sendJson } from '../api/client.ts';
   import { de, fill } from '../i18n/de.ts';
   import type { LineView } from '../offline/shopping-local.ts';
   import { centsInput, packText, parseCents, priceLabel } from '../product-form.ts';
+  import { amountText } from '../recipe-display.ts';
 
   let {
     view,
@@ -32,6 +35,7 @@
     onStatus,
     onTakeBack,
     onChanged,
+    onRemove,
   }: {
     view: LineView;
     entry: ShoppingListEntry;
@@ -46,12 +50,15 @@
     onTakeBack: () => Promise<void>;
     /** After a price or product change on the server; `tx` is `null` when nothing was written. */
     onChanged: (tx: number | null, area: 'shopping' | 'pantry') => Promise<void>;
+    /** Removes an own line on the server (E15). */
+    onRemove: () => Promise<void>;
   } = $props();
 
-  let mode = $state<'menu' | 'price' | 'product'>('menu');
+  let mode = $state<'menu' | 'price' | 'product' | 'amount'>('menu');
   let products = $state<ProductEntry[] | undefined>(undefined);
   let price = $state('');
   let productId = $state('');
+  let amount = $state('');
   let busy = $state(false);
   let message = $state('');
 
@@ -118,6 +125,49 @@
     }
     await onChanged(result.value.tx, 'shopping');
   }
+
+  /** The amount of the line as typed, without packs, so that saving reads it back (E17). */
+  function openAmount(): void {
+    message = '';
+    amount =
+      line.amount === undefined
+        ? ''
+        : amountText({
+            amount: line.amount,
+            name: '-',
+            ...(line.unit === undefined ? {} : { unit: line.unit }),
+          });
+    mode = 'amount';
+  }
+
+  async function saveAmount(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    const parsed = parseAmountField(amount);
+    if (parsed === undefined) {
+      message = de.shopping.amountInvalid;
+      return;
+    }
+    busy = true;
+    const result = await sendJson(
+      'POST',
+      `/api/shopping/lists/${encodeURIComponent(entry.list.id)}/lines/amount`,
+      { version: entry.version, key: line.key, ...parsed },
+      writeResponse,
+    );
+    busy = false;
+    if (!result.ok) {
+      const invalid = invalidResponse.safeParse(result.body);
+      const duplicate =
+        invalid.success && invalid.data.findings.some((f) => f.code === 'duplicate-line');
+      message = duplicate
+        ? de.shopping.amountInvalid
+        : result.status === 0
+          ? de.shopping.needOnline
+          : de.shopping.failed;
+      return;
+    }
+    await onChanged(result.value.tx, 'shopping');
+  }
 </script>
 
 <div class="menu">
@@ -158,6 +208,17 @@
         onclick={onTakeBack}><Undo />{de.shopping.menu.takeBack}</button
       >
     {/if}
+    {#if line.manual && !view.unsent && status === 'planned'}
+      <button
+        use:tip={de.tips.shopping.amount}
+        class="secondary"
+        type="button"
+        disabled={offline}
+        onclick={openAmount}
+        ><Pencil />
+        {de.shopping.menu.amount}
+      </button>
+    {/if}
     {#if line.productId !== undefined}
       <button
         use:tip={de.tips.shopping.price}
@@ -188,6 +249,17 @@
         {de.shopping.menu.notBought}
       </button>
     {/if}
+    {#if line.manual && !view.unsent && (status === 'planned' || status === 'not-bought')}
+      <button
+        use:tip={de.tips.shopping.remove}
+        class="secondary"
+        type="button"
+        disabled={offline}
+        onclick={onRemove}
+        ><Trash />
+        {de.shopping.menu.remove}
+      </button>
+    {/if}
     {#if offline}<p class="hint">{de.shopping.needOnline}</p>{/if}
   {:else if mode === 'price'}
     <form onsubmit={savePrice} novalidate>
@@ -195,6 +267,29 @@
         {priceLabel(product?.product)}
         {#if product !== undefined}<span class="hint">{product.product.name}</span>{/if}
         <input bind:value={price} inputmode="decimal" autocomplete="off" />
+      </label>
+      <div class="row">
+        <button
+          use:tip={de.tips.common.save}
+          type="submit"
+          class="primary"
+          disabled={offline || busy}
+          ><Check />
+          {de.shopping.save}
+        </button>
+        <button
+          use:tip={de.tips.common.cancel}
+          class="secondary"
+          type="button"
+          onclick={() => (mode = 'menu')}><Close />{de.shopping.cancel}</button
+        >
+      </div>
+    </form>
+  {:else if mode === 'amount'}
+    <form onsubmit={saveAmount} novalidate>
+      <label>
+        {de.shopping.amountLabel}
+        <input bind:value={amount} inputmode="text" autocomplete="off" />
       </label>
       <div class="row">
         <button

@@ -1,10 +1,15 @@
-// The shopping list over HTTP: preview, create, refresh, add a line, set a product, send status events; every route needs a session (ARCHITECTURE.md §5, ADR-007, ADR-013, ADR-017).
+// The shopping list over HTTP: preview, create, refresh, add a line, set a product, remove an own line (E15), set the amount of an own line (E17), send status events; every route needs a session (ARCHITECTURE.md §5, ADR-007, ADR-013, ADR-017).
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import type { CommandResult } from '../../app/command-result.ts';
 import type { CommandContext } from '../../app/context.ts';
 import { sendShoppingEvents } from '../../app/shopping-events.ts';
-import { addShoppingLine, setShoppingLineProduct } from '../../app/shopping-lines.ts';
+import {
+  addShoppingLine,
+  removeShoppingLine,
+  setShoppingLineAmount,
+  setShoppingLineProduct,
+} from '../../app/shopping-lines.ts';
 import {
   createShoppingList,
   previewShoppingList,
@@ -15,7 +20,9 @@ import {
   createListRequest,
   previewRequest,
   refreshListRequest,
+  removeLineRequest,
   sendEventsRequest,
+  setLineAmountRequest,
   setLineProductRequest,
 } from '../../domain/contract/shopping.ts';
 import type { DocumentStore } from '../../domain/ports.ts';
@@ -43,7 +50,7 @@ export function shoppingRoutes(options: {
   documents: DocumentStore;
   now?: () => string;
   newId?: () => string;
-  /** Called after a list was made or renewed (T9: a run of the Google Tasks sync). */
+  /** Called after a list was made, renewed or lost an own line (T9, E15: a run of the Google Tasks sync). */
   afterListChange?: () => void;
 }): Route[] {
   const { documents: store } = options;
@@ -105,6 +112,24 @@ export function shoppingRoutes(options: {
       handler: command(setLineProductRequest, (ctx, body, request) =>
         answer(setShoppingLineProduct(store, ctx, id(request), body)),
       ),
+    },
+    {
+      method: 'POST',
+      pattern: '/api/shopping/lists/:id/lines/remove',
+      handler: command(removeLineRequest, (ctx, body, request) => {
+        const result = removeShoppingLine(store, ctx, id(request), body);
+        if (result.ok) options.afterListChange?.();
+        return answer(result);
+      }),
+    },
+    {
+      method: 'POST',
+      pattern: '/api/shopping/lists/:id/lines/amount',
+      handler: command(setLineAmountRequest, (ctx, body, request) => {
+        const result = setShoppingLineAmount(store, ctx, id(request), body);
+        if (result.ok) options.afterListChange?.();
+        return answer(result);
+      }),
     },
     {
       method: 'POST',

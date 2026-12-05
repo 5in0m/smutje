@@ -269,7 +269,7 @@ export function totalText(
 /** What „Was fehlt?“ sends: the name, with a chosen suggestion its food or product (E6). */
 export interface AddChoice {
   name: string;
-  /** Only „Wird knapp“ gives an amount, in a unit (V11). */
+  /** From „Wird knapp“ (V11) or typed with the name (E16). */
   amount?: number;
   unit?: UnitCode;
   foodId?: string;

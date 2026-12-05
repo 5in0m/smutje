@@ -95,6 +95,18 @@ export const setLineProductRequest = z.strictObject({
   key: z.string().trim().min(1).max(120),
   productId: idSchema.nullable(),
 });
+/** Removes an own line, named by its key (E15). */
+export const removeLineRequest = z.strictObject({
+  version,
+  key: z.string().trim().min(1).max(120),
+});
+/** Sets the amount of an own open line, `null` removes it (E17). */
+export const setLineAmountRequest = z.strictObject({
+  version,
+  key: z.string().trim().min(1).max(120),
+  amount: z.number().positive().max(100_000).nullable(),
+  unit: unitSchema.nullable(),
+});
 
 /** What a device sends: `by` and `receivedAt` are set by the server. */
 /** `via` is set only by the server when a basket books a line (ADR-028); a device cannot send it. */

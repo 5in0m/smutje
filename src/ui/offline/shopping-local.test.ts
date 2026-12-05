@@ -309,6 +309,25 @@ describe('lines written down without network (ADR-043)', () => {
     expect(byKey(views, 'name|kerzen|-').unsent).toBe(false);
   });
 
+  it('shows the packs for a typed amount before sending (E16)', () => {
+    const pastaId = '00000000-0000-4000-8000-000000000082';
+    const pasta: Product = {
+      id: pastaId,
+      name: 'Spaghetti 500 g',
+      foodId: 'zwiebel',
+      eans: [],
+      pack: { amount: 500, unit: 'g' },
+      prices: [],
+    };
+    const withPasta = { foods, products: [...products, pasta] };
+    const add = addPendingLine(
+      { listId: LIST_ID, name: 'Nudeln', amount: 1, unit: 'kg', productId: pastaId, ...withPasta },
+      clock(),
+    );
+    const views = lineView(shoppingSnapshot(1), [], [add], withPasta);
+    expect(byKey(views, add.key).line).toMatchObject({ amount: 1, unit: 'kg', packs: 2 });
+  });
+
   it('ticks a waiting line off and takes back the tick first, then the line', () => {
     const c = clock();
     const paper = write('Klopapier', {}, c);

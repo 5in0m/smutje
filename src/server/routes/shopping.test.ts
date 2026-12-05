@@ -1,4 +1,4 @@
-// Tests the shopping list endpoints over real HTTP with a session: 401, create with 409 open-list, lines, events, snapshot with people (ADR-007, ADR-013, ADR-017).
+// Tests the shopping list endpoints over real HTTP with a session: 401, create with 409 open-list, lines, remove an own line (E15), set its amount (E17), events, snapshot with people (ADR-007, ADR-013, ADR-017).
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -82,6 +82,12 @@ describe('shopping list over HTTP', () => {
         'POST',
         `/api/shopping/lists/${ID}/lines/product`,
         { version: 1, key: 'k', productId: null },
+      ],
+      ['POST', `/api/shopping/lists/${ID}/lines/remove`, { version: 1, key: 'k' }],
+      [
+        'POST',
+        `/api/shopping/lists/${ID}/lines/amount`,
+        { version: 1, key: 'k', amount: null, unit: null },
       ],
       ['POST', '/api/shopping/events', { events: [] }],
       ['GET', '/api/sync/shopping'],
@@ -221,5 +227,87 @@ describe('shopping list over HTTP', () => {
     expect(
       snapshot.list?.list.lines.filter((line) => line.key === 'name|haferflocken|-'),
     ).toHaveLength(1);
+  });
+
+  it('removes an own line, keeps a line from the plan (E15)', async () => {
+    const recipe = await call('POST', '/api/recipes', {
+      recipe: {
+        title: 'Erfundener Löschkuchen',
+        basis: { kind: 'person' },
+        ingredients: [{ name: 'Mehl', amount: 100, unit: 'g' }],
+        steps: ['Backen.'],
+        tags: [],
+        source: { kind: 'editor' },
+        reviewNotes: [],
+      },
+    });
+    const recipeId = (recipe.body as { id: string }).id;
+    const week = { from: '2099-04-06', to: '2099-04-12', replace: true };
+    expect(
+      (
+        await call('POST', '/api/plan', {
+          entry: { date: week.from, mealId: 'abend', recipeId, persons: 2 },
+        })
+      ).status,
+    ).toBe(201);
+    const created = await call('POST', '/api/shopping/lists', week);
+    const { id } = created.body as { id: string };
+    await call('POST', `/api/shopping/lists/${id}/lines`, { version: 1, name: 'Löschtest' });
+    const remove = `/api/shopping/lists/${id}/lines/remove`;
+    const own = 'name|löschtest|-';
+    const before = shoppingSnapshotResponse.parse((await call('GET', '/api/sync/shopping')).body);
+    const planKey = before.list?.list.lines.find((line) => !line.manual)?.key ?? '';
+    expect(planKey).not.toBe('');
+
+    expect(await call('POST', remove, { version: 1, key: own })).toMatchObject({
+      status: 409,
+      body: { error: 'conflict', actualVersion: 2 },
+    });
+    expect(await call('POST', remove, { version: 2, key: planKey })).toMatchObject({
+      status: 422,
+      body: { findings: [{ path: 'key', code: 'not-manual' }] },
+    });
+    expect(
+      await call('POST', `/api/shopping/lists/${ID}/lines/remove`, { version: 2, key: own }),
+    ).toEqual({
+      status: 404,
+      body: { error: 'not-found' },
+    });
+    expect(await call('POST', remove, { version: 2 })).toMatchObject({ status: 400 });
+    expect(await call('POST', remove, { version: 2, key: own })).toEqual({
+      status: 200,
+      body: { version: 3, tx: expect.any(Number) as number },
+    });
+    const after = shoppingSnapshotResponse.parse((await call('GET', '/api/sync/shopping')).body);
+    expect(after.list?.list.lines.map((line) => line.key)).toEqual([planKey]);
+  });
+
+  it('sets and removes the amount of an own line (E17)', async () => {
+    const week = { from: '2099-05-04', to: '2099-05-10', replace: true };
+    const created = await call('POST', '/api/shopping/lists', week);
+    const { id } = created.body as { id: string };
+    await call('POST', `/api/shopping/lists/${id}/lines`, { version: 1, name: 'Mengentest' });
+    const amount = `/api/shopping/lists/${id}/lines/amount`;
+    const own = 'name|mengentest|-';
+
+    expect(
+      await call('POST', amount, { version: 1, key: own, amount: 1, unit: 'kg' }),
+    ).toMatchObject({ status: 409, body: { error: 'conflict', actualVersion: 2 } });
+    expect(
+      await call('POST', amount, { version: 2, key: own, amount: -1, unit: null }),
+    ).toMatchObject({ status: 400 });
+    expect(
+      await call('POST', amount, { version: 2, key: own, amount: null, unit: 'g' }),
+    ).toMatchObject({ status: 422, body: { findings: [{ code: 'unit-without-amount' }] } });
+    expect(await call('POST', amount, { version: 2, key: own, amount: 1, unit: 'kg' })).toEqual({
+      status: 200,
+      body: { version: 3, tx: expect.any(Number) as number },
+    });
+    const after = shoppingSnapshotResponse.parse((await call('GET', '/api/sync/shopping')).body);
+    expect(after.list?.list.lines.find((line) => line.name === 'Mengentest')).toMatchObject({
+      key: 'name|mengentest|kg',
+      amount: 1,
+      unit: 'kg',
+    });
   });
 });

@@ -131,7 +131,7 @@ export function planChangeCount(store: DocumentStore): number {
 }
 
 /** Status of each line of a list from its events. */
-function statusByKey(events: readonly ShoppingEvent[]): Map<string, string> {
+export function statusByKey(events: readonly ShoppingEvent[]): Map<string, string> {
   const byKey = new Map<string, ShoppingEvent[]>();
   for (const event of events) byKey.set(event.key, [...(byKey.get(event.key) ?? []), event]);
   return new Map([...byKey].map(([key, list]) => [key, lineState(list).status]));
@@ -144,7 +144,7 @@ const putList = (list: ShoppingList, expectedVersion: number | null): WriteOp =>
   expectedVersion,
   data: list,
 });
-const deleteEvent = (entry: { event: ShoppingEvent; version: number }): WriteOp => ({
+export const deleteEvent = (entry: { event: ShoppingEvent; version: number }): WriteOp => ({
   type: 'delete',
   kind: 'shopping-event',
   id: entry.event.id,

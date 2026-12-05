@@ -91,7 +91,7 @@ function readQuantity(text: string): Quantity | undefined {
 }
 
 /** Reads `<amount>` or `<amount> – <amountMax>` (dash, en dash or "bis"). */
-function readAmounts(
+export function readAmounts(
   text: string,
 ): { amount: number; amountMax?: number; rest: string } | undefined {
   const first = readQuantity(text);
@@ -106,7 +106,7 @@ function readAmounts(
   return { amount: first.value, rest: first.rest };
 }
 
-function readUnit(text: string): { unit?: UnitCode; rest: string } {
+export function readUnit(text: string): { unit?: UnitCode; rest: string } {
   const word = /^\s*(\p{L}+)\.?/u.exec(text);
   const unit = word?.[1] === undefined ? undefined : UNIT_WORDS[word[1].toLowerCase()];
   if (word === null || unit === undefined) return { rest: text };
