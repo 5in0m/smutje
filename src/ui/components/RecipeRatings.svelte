@@ -1,7 +1,9 @@
-<!-- Ratings of one recipe: per person 1 to 3 stars, a heart for the favorite and a minimum distance in days; saved on tap or when the field is left, with undo; only with connection (M2, P9). -->
+<!-- Ratings of one recipe: per person 👍 or 👎, a heart for the favorite and a minimum distance in days; saved on tap or when the field is left, with undo; only with connection (M2, P9, U28, ADR-068). -->
 <script lang="ts">
   import { tip } from '../tip.ts';
   import { onMount } from 'svelte';
+  import ThumbDown from '../icons/ThumbDown.svelte';
+  import ThumbUp from '../icons/ThumbUp.svelte';
   import {
     recipeRatingsResponse,
     setRatingResponse,
@@ -15,7 +17,7 @@
   import { getJson, sendJson } from '../api/client.ts';
   import { de, fill } from '../i18n/de.ts';
   import type { Notify } from '../notice.ts';
-  import { nextStars, parseMinDays, starsOf, type Stars } from '../recipe-ratings.ts';
+  import { nextStars, parseMinDays, thumbOf, type Thumb } from '../recipe-ratings.ts';
 
   let {
     recipeId,
@@ -26,16 +28,13 @@
     recipeId: string;
     offline: boolean;
     notify: Notify;
-    /** The household's distances by stars (M3); the defaults without them. */
+    /** The household's distances by thumb (M3); the defaults without them. */
     weights?: PlanWeights | undefined;
   } = $props();
 
-  const STARS: readonly Stars[] = [1, 2, 3];
-  const meaning: Record<Stars, string> = {
-    1: de.ratings.star1,
-    2: de.ratings.star2,
-    3: de.ratings.star3,
-  };
+  const THUMBS: readonly Thumb[] = ['up', 'down'];
+  const meaning: Record<Thumb, string> = { up: de.ratings.up, down: de.ratings.down };
+  const label: Record<Thumb, string> = { up: de.ratings.upLabel, down: de.ratings.downLabel };
 
   let phase = $state<'loading' | 'ready' | 'unreachable'>('loading');
   let view = $state<RecipeRatingsResponse>({ people: [], ratings: [] });
@@ -71,7 +70,7 @@
   /** Sends the rating of one person; `undefined` keeps what is stored. */
   async function save(
     personId: string,
-    change: { stars?: Stars | null; minDays?: number | null },
+    change: { stars?: 1 | 3 | null; minDays?: number | null },
   ): Promise<void> {
     const current = entryOf(personId);
     busy = true;
@@ -142,22 +141,25 @@
     {#if message !== undefined}<p class="error" role="alert">{message}</p>{/if}
     <ul class="people">
       {#each view.people as person (person.id)}
-        {@const stars = starsOf(entryOf(person.id)?.rating.stars)}
+        {@const thumb = thumbOf(entryOf(person.id)?.rating.stars)}
         <li data-person={person.id}>
           <div class="row">
             <span class="name">{person.name}</span>
-            <span class="stars" role="group" aria-label={person.name}>
-              {#each STARS as star (star)}
+            <span class="thumbs" role="group" aria-label={person.name}>
+              {#each THUMBS as t (t)}
                 <button
-                  use:tip={de.tips.recipes.star}
+                  use:tip={de.tips.recipes.thumb}
                   type="button"
-                  class="star"
-                  aria-pressed={stars !== undefined && star <= stars}
-                  aria-label={fill(de.ratings.starLabel, { count: star, name: person.name })}
+                  class="thumb {t}"
+                  aria-pressed={thumb === t}
+                  aria-label={fill(label[t], { name: person.name })}
                   {disabled}
-                  onclick={() => save(person.id, { stars: nextStars(stars, star) })}
-                  >{stars !== undefined && star <= stars ? '★' : '☆'}</button
+                  onclick={() => save(person.id, { stars: nextStars(thumb, t) })}
                 >
+                  {#if t === 'up'}<ThumbUp filled={thumb === t} />{:else}<ThumbDown
+                      filled={thumb === t}
+                    />{/if}
+                </button>
               {/each}
             </span>
             <button
@@ -171,7 +173,7 @@
               >{person.favorite ? '♥' : '♡'}</button
             >
           </div>
-          {#if stars !== undefined}<p class="meaning">{meaning[stars]}</p>{/if}
+          {#if thumb !== undefined}<p class="meaning">{meaning[thumb]}</p>{/if}
           <label>
             {de.ratings.minDays}
             <input
@@ -179,7 +181,7 @@
               inputmode="numeric"
               name={`minDays-${person.id}`}
               bind:value={fields[person.id]}
-              placeholder={String(defaultMinDays(stars, weights))}
+              placeholder={String(defaultMinDays(thumb === 'up' ? 3 : undefined, weights))}
               aria-describedby="ratings-min-days-hint"
               {disabled}
               onblur={() => leaveField(person.id)}
@@ -211,15 +213,31 @@
     font-weight: 600;
     flex: 1 1 8rem;
   }
-  .stars {
+  .thumbs {
     display: inline-flex;
   }
-  .star,
+  .thumb,
   .heart {
     min-width: 44px;
     min-height: 44px;
     font-size: 1.5rem;
     line-height: 1;
+  }
+  .thumb {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+  }
+  .thumb.up[aria-pressed='true'] {
+    color: var(--primary);
+  }
+  .thumb.down[aria-pressed='true'] {
+    color: var(--danger);
+  }
+  .thumb :global(.icon) {
+    width: 1.5rem;
+    height: 1.5rem;
   }
   .meaning,
   .help {

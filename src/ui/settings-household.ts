@@ -76,7 +76,6 @@ export const SHOWN_WEIGHTS = [
   ['leftover', 100],
   ['occasion', 100],
   ['minDays3', 365],
-  ['minDays2', 365],
   ['minDaysNone', 365],
   ['replanMove', 100],
   ['replanDrop', 100],

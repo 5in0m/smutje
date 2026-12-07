@@ -1,11 +1,18 @@
-// Logic of the ratings section of a recipe: what a tap on a star does, and the field "Abstand" read as days (M2, P9).
+// Logic of the ratings section of a recipe: what a tap on a thumb does, and the field "Abstand" read as days (M2, P9, ADR-068).
 import { MAX_MIN_DAYS } from '../domain/model/rating.ts';
 
-export type Stars = 1 | 2 | 3;
+export type Thumb = 'up' | 'down';
 
-/** A tap on the star that is already set removes the stars (`null`); any other tap sets it. */
-export function nextStars(current: number | undefined, tapped: Stars): Stars | null {
-  return current === tapped ? null : tapped;
+const STARS_OF: Record<Thumb, 1 | 3> = { up: 3, down: 1 };
+
+/** 👍 is stored as 3 stars, 👎 as 1; an old 2 and nothing are no thumb (ADR-068). */
+export function thumbOf(stars: number | undefined): Thumb | undefined {
+  return stars === 3 ? 'up' : stars === 1 ? 'down' : undefined;
+}
+
+/** The stars to send for a tap: the thumb that is already set is removed (`null`), any other is set. */
+export function nextStars(current: Thumb | undefined, tapped: Thumb): 1 | 3 | null {
+  return current === tapped ? null : STARS_OF[tapped];
 }
 
 /** The field as whole days from 0 to 365; an empty field is `null` (no distance); anything else is not ok. */
@@ -15,9 +22,4 @@ export function parseMinDays(text: string): { ok: true; value: number | null } |
   if (!/^\d{1,3}$/.test(trimmed)) return { ok: false };
   const value = Number(trimmed);
   return value <= MAX_MIN_DAYS ? { ok: true, value } : { ok: false };
-}
-
-/** The stars of a stored rating as 1 to 3; the schema only lets those through. */
-export function starsOf(value: number | undefined): Stars | undefined {
-  return value === 1 || value === 2 || value === 3 ? value : undefined;
 }

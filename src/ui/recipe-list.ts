@@ -178,10 +178,10 @@ export function summaryLine(recipe: RecipeSummaryResponse): string {
   return parts.join(' · ');
 }
 
-/** "♥ Anna · ★★★ Ben"; somebody with both becomes "♥★★★ Anna" (U6). */
+/** "♥ Anna · 👍 Ben"; somebody with both becomes "♥👍 Anna" (U6, U28). */
 export function fansText(people: readonly FavoritePerson[]): string {
   return people
-    .map((person) => `${person.heart ? '♥' : ''}${person.threeStars ? '★★★' : ''} ${person.name}`)
+    .map((person) => `${person.heart ? '♥' : ''}${person.threeStars ? '👍' : ''} ${person.name}`)
     .join(' · ');
 }
 

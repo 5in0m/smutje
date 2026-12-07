@@ -1,4 +1,4 @@
-// Scores one recipe for one place in the plan: points with reasons, and blocks; pure, today is a parameter (P9, ADR-018, ADR-022).
+// Scores one recipe for one place in the plan: points with reasons, and blocks; pure, today is a parameter (P9, ADR-018, ADR-022, ADR-068).
 import { avoidance } from '../foods/allergens.ts';
 import { fitsDiet } from '../foods/diet.ts';
 import { measuresOf } from '../foods/measures.ts';
@@ -73,13 +73,12 @@ function enoughInPantry(
   return stock >= need - 1e-9;
 }
 
-/** The distance a person wants between two meals of the recipe: own `minDays`, else by stars. */
+/** The distance a person wants between two meals of the recipe: own `minDays`, else by 👍 or none (ADR-068). */
 function minDaysOf(person: Person, input: ScoreInput): number {
   const w = input.settings.planWeights;
   const rating = input.ratings.find((r) => r.personId === person.id);
   if (rating?.minDays !== undefined) return rating.minDays;
   if (rating?.stars === 3) return w.minDays3;
-  if (rating?.stars === 2) return w.minDays2;
   return w.minDaysNone;
 }
 
@@ -249,16 +248,15 @@ export function scoreRecipe(input: ScoreInput): Score {
     });
   }
 
-  const stars = input.ratings.flatMap((r) =>
-    r.stars !== undefined && r.stars > 1 && people.some((p) => p.id === r.personId)
-      ? [r.stars]
-      : [],
-  );
-  if (stars.length > 0) {
-    const mean = stars.reduce((a, b) => a + b, 0) / stars.length;
-    const points = Math.round(w.stars3 * (mean - 2));
+  // 👍 counts by the share of the people present; who gave 👎 is blocked above and not counted (ADR-068).
+  const rated = (p: Person, stars: number): boolean =>
+    input.ratings.some((r) => r.personId === p.id && r.stars === stars);
+  const counted = people.filter((p) => !rated(p, 1));
+  const thumbsUp = counted.filter((p) => rated(p, 3)).length;
+  if (thumbsUp > 0) {
+    const points = Math.round((w.stars3 * thumbsUp) / counted.length);
     if (points !== 0) {
-      reasons.push({ code: 'stars', points, params: { avg: Math.round(mean * 10) / 10 } });
+      reasons.push({ code: 'stars', points, params: { count: thumbsUp, of: counted.length } });
     }
   }
 

@@ -1,4 +1,4 @@
-<!-- Start view after login: logo and greeting, quick actions (U3), what is next with „Jetzt kochen“ (long press: „Gekocht“), today's plan without that dish and with a „Rezept“ button per row, what expires soon, what runs short with „Auf die Einkaufsliste“ (V11, ADR-053), shopping and stats as info fields with buttons, sync per area, tip for the home screen (U16); tips on its buttons (ADR-050); settings and logout are under „Ich“ (ADR-044, ARCHITECTURE.md §8, ADR-004, ADR-011, ADR-017). -->
+<!-- Start view after login: logo and greeting (festive logo by date, ADR-069), quick actions (U3), what is next with „Jetzt kochen“ (long press: „Gekocht“), today's plan without that dish and with a „Rezept“ button per row, what expires soon, what runs short with „Auf die Einkaufsliste“ (V11, ADR-053), shopping and stats as info fields with buttons, sync per area, tip for the home screen (U16); tips on its buttons (ADR-050); settings and logout are under „Ich“ (ADR-044, ARCHITECTURE.md §8, ADR-004, ADR-011, ADR-017). -->
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { MeResponse } from '../../domain/contract/auth.ts';
@@ -11,6 +11,7 @@
   import CookedDialog from '../components/CookedDialog.svelte';
   import HoldButton from '../components/HoldButton.svelte';
   import Logo from '../components/Logo.svelte';
+  import { logoOn } from '../occasion-logo.ts';
   import { clockTime } from '../cook-view.ts';
   import { installHintKind, type InstallHintKind } from '../install-hint.ts';
   import Book from '../icons/Book.svelte';
@@ -152,6 +153,7 @@
   /** `undefined` without a pantry on the device: then the section stays away. */
   let expiring = $state<{ items: PantryItem[]; soonDays: number } | undefined>(undefined);
   const day = today();
+  const logo = logoOn(day);
   const pantryInfo = $derived(device.areas.pantry);
 
   async function loadExpiring(): Promise<void> {
@@ -353,7 +355,7 @@
 
 <section aria-labelledby="today-title" class="page">
   <div class="title">
-    <Logo size={40} />
+    <Logo size={40} src={logo.src} alt={logo.alt} />
     <h2 id="today-title">
       <button type="button" class="greeting" use:tip={de.tips.today.greeting} onclick={nextGreeting}
         >{fill(de.today.greetings[greetingIndex] as string, { name: me.person.name })}</button

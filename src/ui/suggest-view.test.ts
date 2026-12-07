@@ -1,4 +1,4 @@
-// Tests the suggestion list's helpers: sentences with names joined, stars in German, blocks, at most three reasons, the request (ADR-018).
+// Tests the suggestion list's helpers: sentences with names joined, thumbs in German, blocks, at most three reasons, the request (ADR-018).
 import { describe, expect, it } from 'vitest';
 import { blockText, reasonText, shownReasons, suggestBody } from './suggest-view.ts';
 
@@ -26,7 +26,9 @@ describe('reasonText', () => {
   });
 
   it('writes numbers the German way', () => {
-    expect(reasonText({ code: 'stars', points: 10, params: { avg: 2.5 } })).toBe('★ 2,5');
+    expect(reasonText({ code: 'stars', points: 10, params: { count: 1, of: 2 } })).toBe(
+      '👍 1 von 2',
+    );
     expect(reasonText({ code: 'pantry', points: 20, params: { n: 2, m: 2 } })).toBe(
       '2 von 2 Zutaten im Vorrat',
     );

@@ -276,11 +276,11 @@ describe('favorites', () => {
     expect(sameFilter(NO_FILTER, { ...NO_FILTER, favorites: true })).toBe(false);
   });
 
-  it('writes who loves a recipe: heart only, stars only, both', () => {
+  it('writes who loves a recipe: heart only, thumb only, both', () => {
     expect(fansText([anna])).toBe('♥ Anna');
-    expect(fansText([ben])).toBe('★★★ Ben');
-    expect(fansText([both])).toBe('♥★★★ Carla');
-    expect(fansText([anna, ben])).toBe('♥ Anna · ★★★ Ben');
+    expect(fansText([ben])).toBe('👍 Ben');
+    expect(fansText([both])).toBe('♥👍 Carla');
+    expect(fansText([anna, ben])).toBe('♥ Anna · 👍 Ben');
   });
 
   it('says it in words for a screen reader', () => {

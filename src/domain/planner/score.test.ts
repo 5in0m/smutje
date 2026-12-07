@@ -149,15 +149,19 @@ describe('scoreRecipe', () => {
     expect(scoreRecipe(input()).reasons).toEqual([
       { code: 'season', points: 15, params: { food: 'Kürbis', n: 1, m: 1 } },
     ]);
-    expect(scoreRecipe(input({ ratings: [rating(P1, 3)] })).points).toBe(35);
+    expect(scoreRecipe(input({ ratings: [rating(P1, 3)] })).points).toBe(25);
     const mixed = scoreRecipe(input({ ratings: [rating(P1, 3), rating(P2, 2)] }));
     expect(mixed.points).toBe(25);
-    expect(mixed.reasons).toContainEqual({ code: 'stars', points: 10, params: { avg: 2.5 } });
+    expect(mixed.reasons).toContainEqual({
+      code: 'stars',
+      points: 10,
+      params: { count: 1, of: 2 },
+    });
     const fan = { ...P2, favorites: [id(1)] };
     const favored = input({ people: [P1, fan], ratings: [rating(P1, 3)] });
-    expect(scoreRecipe(favored).points).toBe(45);
+    expect(scoreRecipe(favored).points).toBe(35);
     const soon = scoreRecipe({ ...favored, lastDates: ['2026-11-20'] });
-    expect(soon.points).toBe(15);
+    expect(soon.points).toBe(5);
     expect(soon.reasons).toContainEqual({ code: 'too-soon', points: -30, params: { n: 4 } });
     const both = input({
       people: [P1, fan],
@@ -170,6 +174,26 @@ describe('scoreRecipe', () => {
   it('takes a person’s own distance over the one by stars', () => {
     const own = { ...rating(P1, 3), minDays: 10 };
     const score = scoreRecipe(input({ people: [P1], ratings: [own], lastDates: ['2026-11-20'] }));
+    expect(score.reasons).toContainEqual({ code: 'too-soon', points: -30, params: { n: 4 } });
+  });
+
+  it('counts 👍 by the share of the people present, without 👎', () => {
+    const both = scoreRecipe(input({ ratings: [rating(P1, 3), rating(P2, 3)] }));
+    expect(both.reasons).toContainEqual({ code: 'stars', points: 20, params: { count: 2, of: 2 } });
+    const noRating = scoreRecipe(input({ ratings: [rating(P2, 2)] }));
+    expect(noRating.reasons.some((r) => r.code === 'stars')).toBe(false);
+    const thumbsDown = scoreRecipe(input({ ratings: [rating(P1, 3), rating(P2, 1)] }));
+    expect(thumbsDown.reasons).toContainEqual({
+      code: 'stars',
+      points: 20,
+      params: { count: 1, of: 1 },
+    });
+  });
+
+  it('takes an old 2 like no rating for the distance', () => {
+    const score = scoreRecipe(
+      input({ people: [P1], ratings: [rating(P1, 2)], lastDates: ['2026-11-20'] }),
+    );
     expect(score.reasons).toContainEqual({ code: 'too-soon', points: -30, params: { n: 4 } });
   });
 

@@ -94,7 +94,7 @@ describe('suggestForSlot', () => {
     expect(top?.recipeId).toBe(recipes[0]);
     expect(top?.title).toBe('Suppe 1');
     expect(top?.points).toBe(35); // Anna's three stars, a vegetable soup (M8); nothing in the pantry, no season
-    expect(top?.reasons).toContainEqual({ code: 'stars', points: 20, params: { avg: 3 } });
+    expect(top?.reasons).toContainEqual({ code: 'stars', points: 20, params: { count: 1, of: 1 } });
   });
 
   it('takes everyone without `personIds`, so Ben’s veto counts', () => {

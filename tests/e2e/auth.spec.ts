@@ -1,6 +1,7 @@
-// Login, logout, a failed login and the logo in every browser of the matrix (ADR-004, ADR-021).
+// Login, logout, a failed login and the logo, festive on „Heute“ by date, in every browser of the matrix (ADR-004, ADR-021, ADR-069), festive logo per occasion by date.
 import { expect, test, type Locator } from '@playwright/test';
 import { de } from '../../src/ui/i18n/de.ts';
+import { OCCASIONS } from '../../src/ui/occasion-logo.ts';
 import { login, openMe } from './helpers.ts';
 
 test('log in and out', async ({ page }) => {
@@ -46,6 +47,7 @@ async function expectLogo(logo: Locator, size: number): Promise<void> {
 }
 
 test('the logo stands large on the login page and small on Heute', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2027-01-15T12:00:00')); // a day without occasion, so the test does not depend on the date (ADR-069)
   await page.goto('/');
   await expect(page.getByRole('heading', { name: de.login.title })).toBeVisible();
   const logo = page.getByRole('img', { name: de.brand.logo });
@@ -57,6 +59,24 @@ test('the logo stands large on the login page and small on Heute', async ({ page
   await expectLogo(page.getByRole('img', { name: de.brand.logo }), 40);
   expect(await inset()).toBe(0);
 });
+
+test('Heute shows the festive logo in Advent', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-07T12:00:00'));
+  await login(page);
+  const logo = page.getByRole('img', { name: de.brand.occasions.advent });
+  await expectLogo(logo, 40);
+  await expect(logo).toHaveAttribute('src', '/anlass/advent-320.png');
+});
+
+for (const { id, from } of OCCASIONS) {
+  test(`Heute shows the festive logo on ${id}`, async ({ page }) => {
+    await page.clock.setFixedTime(new Date(`2027-${from}T12:00:00`));
+    await login(page);
+    const logo = page.getByRole('img', { name: de.brand.occasions[id], exact: true });
+    await expectLogo(logo, 40);
+    await expect(logo).toHaveAttribute('src', `/anlass/${id}-320.png`);
+  });
+}
 
 test('the logo file has transparent corners and a whole lighthouse tip', async ({ page }) => {
   await page.goto('/');
@@ -77,4 +97,17 @@ test('the logo file has transparent corners and a whole lighthouse tip', async (
   expect(alpha.middle[3]).toBe(255);
   expect(alpha.tip[3]).toBe(255);
   expect((alpha.tip[0] ?? 0) + (alpha.tip[1] ?? 0) + (alpha.tip[2] ?? 0)).toBeGreaterThan(60);
+});
+
+test('every festive logo file loads at 320 px', async ({ page }) => {
+  await page.goto('/');
+  for (const { id } of OCCASIONS) {
+    const width = await page.evaluate(async (src) => {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      return img.naturalWidth;
+    }, `/anlass/${id}-320.png`);
+    expect(width, id).toBe(320);
+  }
 });

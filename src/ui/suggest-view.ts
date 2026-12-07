@@ -19,14 +19,12 @@ function joined(params: Params, key: string): string {
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 function values(params: Params): Record<string, string | number> {
-  const avg = params['avg'];
   const date = params['date'];
   const day = params['day'];
   return {
     ...params,
     food: joined(params, 'food'),
     name: joined(params, 'name'),
-    ...(typeof avg === 'number' ? { avg: avg.toLocaleString('de-DE') } : {}),
     // „23.11.“ (M4: a leftover keeps until then).
     ...(typeof date === 'string' && ISO_DATE.test(date)
       ? { date: `${date.slice(8, 10)}.${date.slice(5, 7)}.` }

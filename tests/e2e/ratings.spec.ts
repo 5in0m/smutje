@@ -1,10 +1,10 @@
-// Ratings in every browser: three stars for a person, still there after reloading; a favorite and a distance (M2).
+// Ratings in every browser: a thumb up, a favorite and a distance stay after reloading (M2, U28).
 // Every test creates its own recipe and person with the project name; the server is shared by all projects.
 import { expect, test } from '@playwright/test';
 import { de, fill } from '../../src/ui/i18n/de.ts';
 import { createRecipe, login, syncRecipes, watchErrors } from './helpers.ts';
 
-test('three stars, a favorite and a distance stay after reloading', async ({ page }) => {
+test('a thumb up, a favorite and a distance stay after reloading', async ({ page }) => {
   const project = test.info().project.name;
   const title = `Wertungssuppe-${project}`;
   const name = `Wertungskind-${project}`;
@@ -19,14 +19,12 @@ test('three stars, a favorite and a distance stay after reloading', async ({ pag
   const section = page.getByRole('region', { name: de.ratings.title });
   const row = section.getByRole('listitem').filter({ hasText: name });
   await expect(row).toBeVisible();
-  const starLabel = (count: number): string => fill(de.ratings.starLabel, { count, name });
-  await row.getByRole('button', { name: starLabel(3) }).click();
+  const up = fill(de.ratings.upLabel, { name });
+  const down = fill(de.ratings.downLabel, { name });
+  await row.getByRole('button', { name: up }).click();
   await expect(page.getByRole('status').filter({ hasText: de.ratings.saved })).toBeVisible();
-  await expect(row.getByRole('button', { name: starLabel(3) })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-  await expect(row).toContainText(de.ratings.star3);
+  await expect(row.getByRole('button', { name: up })).toHaveAttribute('aria-pressed', 'true');
+  await expect(row).toContainText(de.ratings.up);
 
   await row.getByRole('button', { name: `${de.ratings.favorite}: ${name}` }).click();
   await row.getByLabel(de.ratings.minDays).fill('5');
@@ -47,20 +45,19 @@ test('three stars, a favorite and a distance stay after reloading', async ({ pag
     .getByRole('region', { name: de.ratings.title })
     .getByRole('listitem')
     .filter({ hasText: name });
-  await expect(again.getByRole('button', { name: starLabel(3) })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(again.getByRole('button', { name: up })).toHaveAttribute('aria-pressed', 'true');
   await expect(
     again.getByRole('button', { name: `${de.ratings.favorite}: ${name}` }),
   ).toHaveAttribute('aria-pressed', 'true');
   await expect(again.getByLabel(de.ratings.minDays)).toHaveValue('5');
 
-  // A tap on the star that is set removes it.
-  await again.getByRole('button', { name: starLabel(3) }).click();
-  await expect(again.getByRole('button', { name: starLabel(3) })).toHaveAttribute(
-    'aria-pressed',
-    'false',
-  );
+  // A tap on the thumb that is set removes it.
+  await again.getByRole('button', { name: up }).click();
+  await expect(again.getByRole('button', { name: up })).toHaveAttribute('aria-pressed', 'false');
+
+  // Then a thumb down is set.
+  await again.getByRole('button', { name: down }).click();
+  await expect(again.getByRole('button', { name: down })).toHaveAttribute('aria-pressed', 'true');
+  await expect(again).toContainText(de.ratings.down);
   expect(errors).toEqual([]);
 });
