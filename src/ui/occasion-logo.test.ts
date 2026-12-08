@@ -84,3 +84,16 @@ it('names Smutje in every festive text', () => {
     expect(text.startsWith(de.brand.logo)).toBe(true);
   }
 });
+
+it('finds Pizza Day, midsummer and Cat Day on their days only (Y4)', () => {
+  expect(occasionOn('2027-02-08', OCCASIONS)).toBeUndefined();
+  expect(occasionOn('2027-02-09', OCCASIONS)).toBe('pizza-day');
+  expect(occasionOn('2027-02-10', OCCASIONS)).toBeUndefined();
+  expect(occasionOn('2027-06-20', OCCASIONS)).toBeUndefined();
+  expect(occasionOn('2027-06-21', OCCASIONS)).toBe('midsummer');
+  expect(occasionOn('2027-06-28', OCCASIONS)).toBe('midsummer');
+  expect(occasionOn('2027-06-29', OCCASIONS)).toBeUndefined();
+  expect(occasionOn('2027-08-07', OCCASIONS)).toBeUndefined();
+  expect(occasionOn('2027-08-08', OCCASIONS)).toBe('cat-day');
+  expect(occasionOn('2027-08-09', OCCASIONS)).toBeUndefined();
+});

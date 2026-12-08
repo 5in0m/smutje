@@ -2227,9 +2227,12 @@ export const de = {
     logo: 'Smutje',
     /** Text of the festive logo on „Heute“ for VoiceOver (ADR-069); every entry starts with „Smutje“. */
     occasions: {
+      'pizza-day': 'Smutje mit Pizza',
       'pi-day': 'Smutje mit Kuchen',
       'april-fools': 'Smutje am 1. April',
       'towel-day': 'Smutje mit Handtuch',
+      midsummer: 'Smutje mit Sonnenbrille und Kokosnuss',
+      'cat-day': 'Smutje mit Schiffskatze',
       'pirate-day': 'Smutje als Pirat',
       halloween: 'Smutje an Halloween',
       advent: 'Smutje mit Nikolausmütze',

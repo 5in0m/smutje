@@ -3,7 +3,16 @@ import { de } from './i18n/de.ts';
 
 /** The occasions with their own picture in public/anlass/<id>-320.png. */
 export type OccasionId =
-  'pi-day' | 'april-fools' | 'towel-day' | 'pirate-day' | 'halloween' | 'advent' | 'new-years-eve';
+  | 'pizza-day'
+  | 'pi-day'
+  | 'april-fools'
+  | 'towel-day'
+  | 'midsummer'
+  | 'cat-day'
+  | 'pirate-day'
+  | 'halloween'
+  | 'advent'
+  | 'new-years-eve';
 
 export interface Occasion<Id extends string = OccasionId> {
   id: Id;
@@ -13,9 +22,12 @@ export interface Occasion<Id extends string = OccasionId> {
 }
 
 export const OCCASIONS: readonly Occasion[] = [
+  { id: 'pizza-day', from: '02-09', to: '02-09' },
   { id: 'pi-day', from: '03-14', to: '03-14' },
   { id: 'april-fools', from: '04-01', to: '04-01' },
   { id: 'towel-day', from: '05-25', to: '05-25' },
+  { id: 'midsummer', from: '06-21', to: '06-28' },
+  { id: 'cat-day', from: '08-08', to: '08-08' },
   { id: 'pirate-day', from: '09-19', to: '09-19' },
   { id: 'halloween', from: '10-25', to: '10-31' },
   { id: 'advent', from: '12-01', to: '12-24' },
