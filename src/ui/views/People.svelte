@@ -38,6 +38,9 @@
   let editing = $state<string | undefined>(undefined);
   let editName = $state('');
   let busy = $state(false);
+  /** Empty name on submit: the message stands at the field, nothing is sent (Q9). */
+  let nameEmpty = $state(false);
+  let renameEmpty = $state(false);
   let message = $state<string | undefined>(undefined);
   /** The person whose preferences are open. */
   let preferences = $state<string | undefined>(undefined);
@@ -61,6 +64,8 @@
 
   async function add(event: SubmitEvent): Promise<void> {
     event.preventDefault();
+    nameEmpty = name.trim() === '';
+    if (nameEmpty) return;
     busy = true;
     message = undefined;
     const result = await sendJson(
@@ -82,11 +87,14 @@
   function startRename(person: PersonView): void {
     editing = person.id;
     editName = person.name;
+    renameEmpty = false;
     message = undefined;
   }
 
   async function rename(event: SubmitEvent, person: PersonView): Promise<void> {
     event.preventDefault();
+    renameEmpty = editName.trim() === '';
+    if (renameEmpty) return;
     busy = true;
     message = undefined;
     const result = await sendJson(
@@ -168,13 +176,24 @@
             {:else if editing === person.id}
               <form class="rename" onsubmit={(event) => rename(event, person)} novalidate>
                 <label for="person-rename">{de.people.name}</label>
-                <input id="person-rename" type="text" bind:value={editName} maxlength="60" />
+                <input
+                  id="person-rename"
+                  type="text"
+                  bind:value={editName}
+                  maxlength="60"
+                  oninput={() => (renameEmpty = false)}
+                  aria-invalid={renameEmpty ? 'true' : undefined}
+                  aria-describedby={renameEmpty ? 'person-rename-error' : undefined}
+                />
+                {#if renameEmpty}<p id="person-rename-error" class="error">
+                    {de.findings.too_small}
+                  </p>{/if}
                 <div class="button-row">
                   <button
                     use:tip={de.tips.settings.saveName}
                     type="submit"
                     class="primary"
-                    disabled={disabled || editName.trim() === ''}
+                    {disabled}
                     ><Check />
                     {de.settings.save}
                   </button>
@@ -247,13 +266,19 @@
 
       <form onsubmit={add} novalidate>
         <label for="person-name">{de.people.name}</label>
-        <input id="person-name" type="text" bind:value={name} maxlength="60" autocomplete="off" />
+        <input
+          id="person-name"
+          type="text"
+          bind:value={name}
+          maxlength="60"
+          autocomplete="off"
+          oninput={() => (nameEmpty = false)}
+          aria-invalid={nameEmpty ? 'true' : undefined}
+          aria-describedby={nameEmpty ? 'person-name-error' : undefined}
+        />
+        {#if nameEmpty}<p id="person-name-error" class="error">{de.findings.too_small}</p>{/if}
         <div class="button-row">
-          <button
-            use:tip={de.tips.settings.addPerson}
-            type="submit"
-            class="primary"
-            disabled={disabled || name.trim() === ''}
+          <button use:tip={de.tips.settings.addPerson} type="submit" class="primary" {disabled}
             ><Plus />
             {de.people.add}
           </button>

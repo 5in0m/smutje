@@ -132,6 +132,7 @@
     {offline}
     exportDate={`${shown}-01`}
     {weekStart}
+    weekView={snapshot?.settings.weekView ?? 'today'}
     onAddTrip={() => {
       tripEditing = { date: selected >= now ? selected : now };
     }}

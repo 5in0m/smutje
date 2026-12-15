@@ -1,12 +1,13 @@
 // Calendar to the outside in the interface: feed address and its webcal link, download links of the .ics file, the ranges „Diese Woche“ and „Dieser Monat“, the options as text (T2, ADR-023).
 import type { ApiKeyView } from '../domain/contract/keys.ts';
+import type { WeekView } from '../domain/model/schema.ts';
 import {
   CALENDAR_CATEGORIES,
   type CalendarCategory,
   type CalendarOptions,
 } from '../domain/calendar/options.ts';
 import { addMonths } from '../domain/calendar/month.ts';
-import { addDays, weekDays } from '../domain/model/week.ts';
+import { addDays, viewDays } from '../domain/model/week.ts';
 import { de } from './i18n/de.ts';
 
 /** The same limit as the server: at most this many days in one file. */
@@ -51,9 +52,10 @@ export function rangeOf(
   kind: 'week' | 'month',
   date: string,
   weekStart: number,
+  weekView: WeekView,
 ): { from: string; to: string } {
   if (kind === 'week') {
-    const days = weekDays(date, weekStart);
+    const days = viewDays(date, weekView, weekStart);
     return { from: days[0] ?? date, to: days[days.length - 1] ?? date };
   }
   const month = date.slice(0, 7);

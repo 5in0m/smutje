@@ -1,5 +1,6 @@
 // Products in the interface: price input in cents, trend and history texts, pack unit and fill, stock in packs, base
 // price, form fields and findings (ARCHITECTURE.md §8, ADR-012, ADR-048).
+import { parseDecimal } from '../domain/model/decimal.ts';
 import {
   basePrice,
   largeUnit,
@@ -190,9 +191,9 @@ export function fromProductForm(form: ProductForm, foods: readonly Food[]): Prod
   if (form.packKind !== 'packung') draft['packUnit'] = form.packKind;
   const amount = form.packAmount.trim();
   if (amount !== '' || form.packUnit !== '') {
-    const value = Number(amount.replace(',', '.'));
+    const value = parseDecimal(amount);
     draft['pack'] = {
-      amount: amount !== '' && Number.isFinite(value) ? value : amount,
+      amount: value ?? amount,
       unit: form.packUnit,
     };
   }

@@ -50,7 +50,8 @@
   } = $props();
 
   let phase = $state<'idle' | 'working' | 'ready'>('idle');
-  let preview = $state<LookupPreview | undefined>(undefined);
+  // Raw: the preview is only replaced, never changed, and hands on plain data (V16).
+  let preview = $state.raw<LookupPreview | undefined>(undefined);
   let choices = $state<LookupChoice[]>([]);
   let message = $state('');
   let busy = $state(false);

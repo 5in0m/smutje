@@ -1,18 +1,30 @@
 <!-- Section "Gesund planen" of the household page: the health rules of the week as a switch and number fields; only admin changes (M8, ADR-051). -->
 <script lang="ts">
-  import type { HealthSettings } from '../../domain/model/schema.ts';
+  import { parseDecimal } from '../../domain/model/decimal.ts';
   import { de } from '../i18n/de.ts';
+  import type { HealthForm } from '../settings-household.ts';
 
-  let { health = $bindable(), disabled }: { health: HealthSettings; disabled: boolean } = $props();
+  let {
+    health = $bindable(),
+    disabled,
+    errors,
+  }: {
+    health: HealthForm;
+    disabled: boolean;
+    /** Texts at the fields, by path (`health.fishMin`). */
+    errors: Record<string, string>;
+  } = $props();
 
   const FIELDS = [
-    ['meatMax', de.settings.healthMeatMax, 14],
-    ['fishMin', de.settings.healthFishMin, 14],
-    ['fishMax', de.settings.healthFishMax, 14],
-    ['legumesMin', de.settings.healthLegumesMin, 14],
-    ['minGrams', de.settings.healthMinGrams, 200],
+    ['meatMax', de.settings.healthMeatMax],
+    ['fishMin', de.settings.healthFishMin],
+    ['fishMax', de.settings.healthFishMax],
+    ['legumesMin', de.settings.healthLegumesMin],
+    ['minGrams', de.settings.healthMinGrams],
   ] as const;
-  const fishRange = $derived(health.fishMin > health.fishMax);
+  const fishRange = $derived(
+    (parseDecimal(health.fishMin) ?? 0) > (parseDecimal(health.fishMax) ?? 0),
+  );
 </script>
 
 <fieldset>
@@ -23,19 +35,19 @@
     {de.settings.healthOn}
   </label>
   <div class="grid">
-    {#each FIELDS as [key, label, max] (key)}
+    {#each FIELDS as [key, label] (key)}
+      {@const error = errors[`health.${key}`]}
       <label>
         {label}
         <input
-          type="number"
-          min="0"
-          {max}
-          step="1"
+          type="text"
+          inputmode="numeric"
           name={`health-${key}`}
           bind:value={health[key]}
-          aria-invalid={key === 'fishMin' && fishRange ? 'true' : undefined}
+          aria-invalid={error || (key === 'fishMin' && fishRange) ? 'true' : undefined}
           {disabled}
         />
+        {#if error}<span class="error" role="alert">{error}</span>{/if}
         {#if key === 'fishMin' && fishRange}
           <span class="error" role="alert">{de.settings.error.fishRange}</span>
         {/if}

@@ -38,9 +38,22 @@ describe('addresses', () => {
 
 describe('ranges', () => {
   it('gives week and month of a date', () => {
-    expect(rangeOf('week', '2026-12-02', 1)).toEqual({ from: '2026-11-30', to: '2026-12-06' });
-    expect(rangeOf('month', '2026-12-02', 1)).toEqual({ from: '2026-12-01', to: '2026-12-31' });
-    expect(rangeOf('month', '2028-02-10', 1)).toEqual({ from: '2028-02-01', to: '2028-02-29' });
+    expect(rangeOf('week', '2026-12-02', 1, 'weekStart')).toEqual({
+      from: '2026-11-30',
+      to: '2026-12-06',
+    });
+    expect(rangeOf('week', '2026-12-16', 1, 'today')).toEqual({
+      from: '2026-12-16',
+      to: '2026-12-22',
+    });
+    expect(rangeOf('month', '2026-12-02', 1, 'today')).toEqual({
+      from: '2026-12-01',
+      to: '2026-12-31',
+    });
+    expect(rangeOf('month', '2028-02-10', 1, 'today')).toEqual({
+      from: '2028-02-01',
+      to: '2028-02-29',
+    });
   });
   it('counts days with both ends', () => {
     expect(rangeDays('2026-01-01', '2027-01-01')).toBe(366);

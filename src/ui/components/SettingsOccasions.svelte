@@ -17,11 +17,14 @@
     rows = $bindable(),
     disabled,
     canAdd,
+    errors,
   }: {
     region: string;
     rows: OccasionTypeRow[];
     disabled: boolean;
     canAdd: boolean;
+    /** Texts at the fields, by path (`occasionTypes.2.leadDays`). */
+    errors: Record<string, string>;
   } = $props();
 </script>
 
@@ -56,14 +59,18 @@
         <label>
           {de.settings.occasionLead}
           <input
-            type="number"
-            min="0"
-            max="60"
-            step="1"
+            type="text"
+            inputmode="numeric"
             name={`occasion-lead-${String(index)}`}
             bind:value={row.leadDays}
+            aria-invalid={errors[`occasionTypes.${String(index)}.leadDays`] ? 'true' : undefined}
             {disabled}
           />
+          {#if errors[`occasionTypes.${String(index)}.leadDays`]}
+            <span class="error" role="alert"
+              >{errors[`occasionTypes.${String(index)}.leadDays`]}</span
+            >
+          {/if}
         </label>
         <label>
           {de.settings.occasionMatch}
@@ -126,5 +133,9 @@
   }
   .button-row > :global(button) {
     width: auto;
+  }
+  .error {
+    color: var(--danger);
+    font-weight: normal;
   }
 </style>

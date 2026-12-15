@@ -3,6 +3,7 @@
   import { tip } from '../tip.ts';
   import LoadFailed from '../components/LoadFailed.svelte';
   import Trash from '../icons/Trash.svelte';
+  import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import Close from '../icons/Close.svelte';
   import Undo from '../icons/Undo.svelte';
   import Check from '../icons/Check.svelte';
@@ -56,6 +57,7 @@
     withMeasures,
     type MeasuresForm,
   } from '../measures-form.ts';
+  import { askLeave, isDirty, setLeaveGuard } from '../leave-guard.ts';
   import { readPantrySnapshot } from '../offline/pantry-local.ts';
   import MonthPicker from '../components/MonthPicker.svelte';
   import {
@@ -142,7 +144,7 @@
   let conflict = $state(false);
   let busy = $state(false);
   let dialog = $state<HTMLDialogElement>();
-  let deleteDialog = $state<HTMLDialogElement>();
+  let deleteDialog = $state<{ ask: () => Promise<boolean> }>();
   const isNew = $derived(id === undefined);
   const card = (foodId: string): string => `/lebensmittel/${encodeURIComponent(foodId)}`;
 
@@ -158,6 +160,31 @@
   const isDefault = $derived(
     saved !== undefined && preset !== undefined && sameAsDefault(saved, preset),
   );
+
+  /** The form as loaded or last saved; typed changes differ from it (ADR-070). */
+  let baseline = $state<unknown>(undefined);
+  const snapshotForm = (): unknown =>
+    $state.snapshot({
+      name,
+      aisle,
+      diet,
+      group,
+      basic,
+      synonyms,
+      months,
+      newSynonym,
+      keepForm,
+      measuresForm,
+      nutrientsForm,
+      allergensTicked,
+    });
+  const dirty = $derived(status === 'ready' && !readOnly && isDirty(baseline, snapshotForm()));
+  $effect(() => {
+    setLeaveGuard(dirty ? askLeave : undefined);
+  });
+  $effect(() => () => {
+    setLeaveGuard(undefined);
+  });
 
   function fillForm(food: Food): void {
     name = food.name;
@@ -185,6 +212,7 @@
     aiNutrients = [];
     suggestedNutrients = undefined;
     nutrientsReason = undefined;
+    baseline = snapshotForm();
     void loadChoices(food.id);
   }
 
@@ -366,26 +394,16 @@
   async function save(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     if (saved === undefined || locked) return;
+    // All three checks run, so that every mistake shows at once (Q10, C9).
     const kept = withKeep(saved, $state.snapshot(keepForm));
-    if (!kept.ok) {
-      keepFinding = kept.finding;
-      return;
-    }
-    keepFinding = undefined;
-    const measured = withMeasures(kept.food, $state.snapshot(measuresForm));
-    if (!measured.ok) {
-      measuresBad = measured.field;
-      return;
-    }
-    measuresBad = undefined;
+    keepFinding = kept.ok ? undefined : kept.finding;
+    const measured = withMeasures(kept.ok ? kept.food : saved, $state.snapshot(measuresForm));
+    measuresBad = measured.ok ? undefined : measured.field;
     const typedNutrients = saved.household
       ? { ok: true as const, value: undefined }
       : formToNutrients($state.snapshot(nutrientsForm));
-    if (!typedNutrients.ok) {
-      nutrientsError = typedNutrients.error;
-      return;
-    }
-    nutrientsError = undefined;
+    nutrientsError = typedNutrients.ok ? undefined : typedNutrients.error;
+    if (!kept.ok || !measured.ok || !typedNutrients.ok) return;
     // Plain values: the device stores the food in IndexedDB, which cannot clone state proxies.
     const withoutBasic: Food = { ...measured.food };
     delete withoutBasic.nutrients;
@@ -418,6 +436,7 @@
       if (created.ok) {
         await keepOnDevice({ ...food, id: created.value.id }, true);
         notify(de.foods.saved, created.value.tx, 'area');
+        setLeaveGuard(undefined);
         navigate(card(created.value.id));
         return;
       }
@@ -437,6 +456,7 @@
       errors = {};
       await keepOnDevice(food);
       notify(de.foods.saved, result.value.tx, 'area');
+      setLeaveGuard(undefined);
       navigate(card(food.id));
       return;
     }
@@ -456,7 +476,7 @@
   }
 
   async function remove(): Promise<void> {
-    deleteDialog?.close();
+    if (!(await deleteDialog?.ask())) return;
     if (saved === undefined || locked) return;
     busy = true;
     const result = await sendJson(
@@ -473,6 +493,7 @@
     const gone = saved.id;
     await changeRecipes(device, store, (snapshot) => withoutFood(snapshot, gone));
     notify(de.foods.deleted, result.value.tx, 'area');
+    setLeaveGuard(undefined);
     navigate('/lebensmittel');
   }
 
@@ -780,7 +801,7 @@
           type="button"
           class="danger"
           disabled={locked}
-          onclick={() => deleteDialog?.showModal()}
+          onclick={remove}
           ><Trash />
           {de.foods.delete}
         </button>
@@ -835,20 +856,15 @@
   </div>
 </dialog>
 
-<dialog bind:this={deleteDialog} aria-labelledby="food-delete-confirm">
-  <p id="food-delete-confirm">{fill(de.foods.deleteConfirm, { name: saved?.name ?? '' })}</p>
-  <div class="dialog-actions">
-    <button
-      use:tip={de.tips.common.cancel}
-      class="secondary"
-      type="button"
-      onclick={() => deleteDialog?.close()}><Close />{de.editor.cancel}</button
-    >
-    <button use:tip={de.tips.foods.deleteYes} type="button" class="danger" onclick={remove}
-      ><Trash />{de.foods.delete}</button
-    >
-  </div>
-</dialog>
+<ConfirmDialog
+  bind:this={deleteDialog}
+  text={fill(de.confirm.delete, { name: saved?.name ?? '' })}
+  confirm={de.foods.delete}
+  confirmTip={de.tips.foods.deleteYes}
+  cancel={de.editor.cancel}
+  cancelTip={de.tips.common.cancel}
+  danger
+/>
 
 <style>
   .ai {

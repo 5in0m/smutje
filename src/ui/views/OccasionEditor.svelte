@@ -14,9 +14,12 @@
   import Pan from '../icons/Pan.svelte';
   import { readRecipeSnapshot } from '../offline/recipes-local.ts';
   import Check from '../icons/Check.svelte';
+  import Sync from '../icons/Sync.svelte';
+  import { askLeave, isDirty, setLeaveGuard } from '../leave-guard.ts';
   import Close from '../icons/Close.svelte';
   import Trash from '../icons/Trash.svelte';
-  import { de } from '../i18n/de.ts';
+  import ConfirmDialog from '../components/ConfirmDialog.svelte';
+  import { de, fill } from '../i18n/de.ts';
   import type { LocalStore } from '../local/store.ts';
   import type { Notify } from '../notice.ts';
   import {
@@ -27,12 +30,12 @@
   } from '../occasion-form.ts';
   import type { DeviceState } from '../offline/device.ts';
   import { withOccasion, withoutOccasion } from '../offline/plan-area.ts';
-  import { changePlan } from '../offline/plan-local.ts';
+  import { changePlan, readPlanSnapshot } from '../offline/plan-local.ts';
   import type { PullResult } from '../offline/sync.ts';
   import { tip } from '../tip.ts';
 
   let {
-    occasion,
+    occasion: initialOccasion,
     date,
     settings,
     device,
@@ -59,12 +62,25 @@
   // Every kind, also „Geburtstag“: a birthday of someone outside the household is an own special day.
   const types = $derived(settings.occasionTypes);
 
+  /** The stored special day; „Neu laden“ after a conflict replaces it with the current one (Q8). */
+  // svelte-ignore state_referenced_locally
+  let occasion = $state(initialOccasion);
   let dialog = $state<HTMLDialogElement | undefined>(undefined);
   let heading = $state<HTMLHeadingElement | undefined>(undefined);
   // svelte-ignore state_referenced_locally
   let form = $state<OccasionForm>(toOccasionForm(occasion?.occasion, date));
   let errors = $state<Partial<Record<OccasionField | 'general', string>>>({});
   let busy = $state(false);
+  let conflict = $state(false);
+  /** The form as opened or last reloaded; typed changes differ from it (ADR-070). */
+  let saved = $state<unknown>(undefined);
+  const dirty = $derived(saved !== undefined && isDirty(saved, $state.snapshot(form)));
+  $effect(() => {
+    setLeaveGuard(dirty ? askLeave : undefined);
+  });
+  $effect(() => () => {
+    setLeaveGuard(undefined);
+  });
   const locked = $derived(offline || busy);
 
   // „Gericht dafür planen“ (T4): only for kinds with recipe tags; the plan dialog opens on top.
@@ -82,13 +98,39 @@
   }
 
   onMount(() => {
+    saved = $state.snapshot(form);
     dialog?.showModal();
     heading?.focus();
   });
 
   async function close(): Promise<void> {
+    setLeaveGuard(undefined);
     dialog?.close();
     await onClose();
+  }
+
+  /** „Abbrechen“ and Esc: ask first when something was typed (ADR-070). */
+  async function requestClose(): Promise<void> {
+    if (dirty && !(await askLeave())) return;
+    await close();
+  }
+
+  /** „Neu laden“ after a conflict: asks first when something was typed, then takes the current special day. */
+  async function reloadAfterConflict(): Promise<void> {
+    if (occasion === undefined) return;
+    if (dirty && !(await askLeave())) return;
+    const { id } = occasion.occasion;
+    conflict = false;
+    await onPull('plan');
+    const read = await readPlanSnapshot(store);
+    const fresh = read?.occasions.find((entry) => entry.occasion.id === id);
+    if (fresh === undefined) {
+      await close();
+      return;
+    }
+    occasion = fresh;
+    form = toOccasionForm(fresh.occasion, date);
+    saved = $state.snapshot(form);
   }
 
   /** Keeps the copy on the device current; without a plan there the whole plan comes. */
@@ -105,6 +147,7 @@
       return;
     }
     errors = {};
+    conflict = false;
     busy = true;
     const result =
       occasion === undefined
@@ -130,8 +173,11 @@
     await close();
   }
 
+  let deleteDialog = $state<{ ask: () => Promise<boolean> }>();
+
   async function remove(): Promise<void> {
     if (occasion === undefined) return;
+    if (!(await deleteDialog?.ask())) return;
     const { id } = occasion.occasion;
     busy = true;
     const path = `/api/occasions/${encodeURIComponent(id)}?version=${String(occasion.version)}`;
@@ -155,9 +201,7 @@
         ? { endDate: de.occasion.error.end }
         : { general: de.errors.network };
     } else if (status === 409 && conflictResponse.safeParse(body).success) {
-      await onPull('plan');
-      notify(de.editor.changedElsewhere, null);
-      await close();
+      conflict = true;
     } else if (status === 404) {
       await onPull('plan');
       await close();
@@ -179,7 +223,7 @@
   aria-labelledby="occasion-editor-title"
   oncancel={(event) => {
     event.preventDefault();
-    void close();
+    void requestClose();
   }}
 >
   <h2 id="occasion-editor-title" tabindex="-1" bind:this={heading}>{de.occasion.editTitle}</h2>
@@ -262,10 +306,24 @@
     </label>
 
     {@render fieldError('general')}
+    {#if conflict}
+      <div class="message" role="alert">
+        <p>{de.editor.conflictItem}</p>
+        <button
+          use:tip={de.tips.recipes.reload}
+          class="secondary"
+          type="button"
+          onclick={reloadAfterConflict}><Sync />{de.editor.reload}</button
+        >
+      </div>
+    {/if}
 
     <div class="button-row">
       <button use:tip={de.tips.plan.occasionSave} type="submit" class="primary" disabled={locked}
         ><Check />{de.occasion.save}</button
+      >
+      <button use:tip={de.tips.common.cancel} class="secondary" type="button" onclick={requestClose}
+        ><Close />{de.plan.cancel}</button
       >
       {#if typeTags.length > 0}
         <button
@@ -285,9 +343,6 @@
           onclick={remove}><Trash />{de.occasion.delete}</button
         >
       {/if}
-      <button use:tip={de.tips.common.cancel} class="secondary" type="button" onclick={close}
-        ><Close />{de.plan.cancel}</button
-      >
     </div>
   </form>
 </dialog>
@@ -312,6 +367,16 @@
     }}
   />
 {/if}
+
+<ConfirmDialog
+  bind:this={deleteDialog}
+  text={fill(de.confirm.delete, { name: form.title.trim() || de.occasion.editTitle })}
+  confirm={de.occasion.delete}
+  confirmTip={de.tips.confirmDelete.yes}
+  cancel={de.editor.cancel}
+  cancelTip={de.tips.confirmDelete.no}
+  danger
+/>
 
 <style>
   dialog {

@@ -49,7 +49,7 @@
   import { readRecipeSnapshot } from '../offline/recipes-local.ts';
   import { pendingEventsOf, readShoppingSnapshot } from '../offline/shopping-local.ts';
   import type { PullResult } from '../offline/sync.ts';
-  import { scanMessage, sendText, withoutHouseholdDates } from '../stock-in-form.ts';
+  import { fillProblems, scanMessage, sendText, withoutHouseholdDates } from '../stock-in-form.ts';
   import BasketLines from './BasketLines.svelte';
   import LinePhoto from './LinePhoto.svelte';
   import ScanBox from './ScanBox.svelte';
@@ -96,6 +96,8 @@
   let basketCodes: { code: string; date: string }[] = [];
   let shopping = $state<ShoppingSnapshot | undefined>(undefined);
   let message = $state<string | undefined>(undefined);
+  /** A change of the open basket that could not be kept on the device. */
+  let saveError = $state<string | undefined>(undefined);
   /** A code bought with a basket lately; stock-in asks before taking it. */
   let asked = $state<string | undefined>(undefined);
   let busy = $state(false);
@@ -103,6 +105,9 @@
   let asking: string[] = [];
 
   const lines = $derived(draft?.lines ?? []);
+  /** What is typed in „Inhalt“ per line, and the lines whose text is no amount (Q3). */
+  let fillTexts = $state<Record<string, string>>({});
+  let fillErrors = $state<Record<string, string>>({});
   const waiting = $derived(basketsToSend(pending));
   const photos = $derived(pendingPhotos(pending));
   const onList = $derived.by(() => {
@@ -146,13 +151,20 @@
       if (draft === undefined) return;
       const next = update($state.snapshot(draft));
       if (next === undefined) return;
-      if (next.lines.length === 0) await store.removePending([next.basketId]);
-      else await storeDraft(store, next, createdAt);
+      try {
+        if (next.lines.length === 0) await store.removePending([next.basketId]);
+        else await storeDraft(store, next, createdAt);
+      } catch {
+        // The line stays unshown; the queue goes on and the next success clears the message (Q5).
+        saveError = de.scan.saveFailed;
+        return;
+      }
+      saveError = undefined;
       draft = next;
       pending = await store.listPending();
       device.pending = pending.length;
     });
-    // A failed write leaves the line unshown; later changes still run.
+    // Anything else that fails leaves the line unshown; later changes still run.
     queue = queue.catch(() => undefined);
     return queue;
   }
@@ -274,6 +286,8 @@
     await queue;
     if (draft === undefined) return;
     const plain = $state.snapshot(draft);
+    fillErrors = fillProblems(plain.lines, fillTexts);
+    if (Object.keys(fillErrors).length > 0) return;
     const result = confirm(
       { ...plain, lines: withoutHouseholdDates(plain.lines, products, foods) },
       pending,
@@ -316,6 +330,7 @@
   <LinePhoto base64={undefined} onPick={(file: File) => void photoLine(file)} onRemove={() => {}} />
 
   {#if message}<p class="message" role="alert">{message}</p>{/if}
+  {#if saveError}<p class="message" role="alert">{saveError}</p>{/if}
 
   {#if asked !== undefined}
     {@const code = asked}
@@ -353,6 +368,11 @@
       {foods}
       {onList}
       lookup={{ enabled: offEnabled, offline }}
+      {fillErrors}
+      onFillText={(id: string, text: string) => {
+        fillTexts[id] = text;
+        fillErrors = Object.fromEntries(Object.entries(fillErrors).filter(([key]) => key !== id));
+      }}
       onChange={(id: string, update: (line: BasketLine) => BasketLine) => void change(id, update)}
       onRemove={(id: string) => void remove(id)}
       {photos}

@@ -59,7 +59,16 @@ test('admin sets up the AI; the key never comes back', async ({ page }) => {
   await expect(page.getByText(de.ai.modelsNone)).toBeVisible();
   await expect(page.getByText(DEFAULT_AI_MODEL)).toBeVisible();
 
-  await page.getByLabel(de.ai.budget, { exact: true }).fill('0');
+  // A budget is typed with a comma (Q10); an empty one is named at the field and sends nothing.
+  const budget = page.getByLabel(de.ai.budget, { exact: true });
+  await budget.fill('');
+  await page.getByRole('button', { name: de.ai.budgetSave }).click();
+  await expect(budget).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByRole('alert').filter({ hasText: de.findings.number })).toBeVisible();
+  await budget.fill('2,5');
+  await page.getByRole('button', { name: de.ai.budgetSave }).click();
+  await expect(page.getByText(fill(de.ai.usage, { spent: '0,00', budget: '2,50' }))).toBeVisible();
+  await budget.fill('0');
   await page.getByRole('button', { name: de.ai.budgetSave }).click();
   await expect(page.getByText(fill(de.ai.usage, { spent: '0,00', budget: '0,00' }))).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: de.ai.reasons.off })).toBeVisible();

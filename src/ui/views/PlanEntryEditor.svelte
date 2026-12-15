@@ -3,9 +3,11 @@
   import { tip } from '../tip.ts';
   import Close from '../icons/Close.svelte';
   import Trash from '../icons/Trash.svelte';
+  import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import Swap from '../icons/Swap.svelte';
   import Undo from '../icons/Undo.svelte';
   import Check from '../icons/Check.svelte';
+  import Sync from '../icons/Sync.svelte';
   import Sparkle from '../icons/Sparkle.svelte';
   import Download from '../icons/Download.svelte';
   import { exportItemUrl } from '../calendar-export.ts';
@@ -36,21 +38,23 @@
   import type { LocalStore } from '../local/store.ts';
   import type { Notify } from '../notice.ts';
   import type { DeviceState } from '../offline/device.ts';
-  import { withoutPlanEntry, withPlanEntry } from '../offline/plan-area.ts';
-  import { changePlan, planEntryFromDraft } from '../offline/plan-local.ts';
+  import { planEntryOf, withoutPlanEntry, withPlanEntry } from '../offline/plan-area.ts';
+  import { changePlan, planEntryFromDraft, readPlanSnapshot } from '../offline/plan-local.ts';
+  import { askLeave, isDirty, setLeaveGuard } from '../leave-guard.ts';
   import type { PullResult } from '../offline/sync.ts';
   import {
     dayLabel,
     findRecipe,
     fromPlanForm,
     isFixed,
+    planFindings,
     toPlanForm,
     type PlanField,
     type PlanForm,
   } from '../plan-form.ts';
 
   let {
-    entry,
+    entry: initialEntry,
     date,
     mealId,
     settings,
@@ -89,6 +93,9 @@
     openSuggestions?: boolean;
   } = $props();
 
+  /** The stored entry; „Neu laden“ after a conflict replaces it with the current one (Q8). */
+  // svelte-ignore state_referenced_locally
+  let entry = $state(initialEntry);
   let dialog = $state<HTMLDialogElement | undefined>(undefined);
   let title = $state<HTMLHeadingElement | undefined>(undefined);
   // The dialog edits a copy; the props only seed it.
@@ -136,7 +143,17 @@
   let unknownPerson = $state(false);
   let errors = $state<Partial<Record<PlanField, string>>>({});
   let busy = $state(false);
-  /** The open „Gekocht“ dialog: eaten, or prepared (J5). */
+  let conflict = $state(false);
+  /** The form as opened or last reloaded; typed changes differ from it (ADR-070). */
+  let saved = $state<unknown>(undefined);
+  const dirty = $derived(saved !== undefined && isDirty(saved, $state.snapshot(form)));
+  $effect(() => {
+    setLeaveGuard(dirty ? askLeave : undefined);
+  });
+  $effect(() => () => {
+    setLeaveGuard(undefined);
+  });
+  /** The open „Gekocht" dialog: eaten, or prepared (J5). */
   let cooking = $state<CookMode | undefined>(undefined);
   // svelte-ignore state_referenced_locally
   let suggesting = $state(openSuggestions === true);
@@ -157,6 +174,7 @@
   const locked = $derived(offline || busy);
 
   onMount(() => {
+    saved = $state.snapshot(form);
     dialog?.showModal();
     // showModal() would focus the recipe field and open list and keyboard (U18).
     title?.focus();
@@ -176,8 +194,39 @@
   }
 
   async function close(): Promise<void> {
+    setLeaveGuard(undefined);
     dialog?.close();
     await onClose();
+  }
+
+  /** „Abbrechen“ and Esc: ask first when something was typed (ADR-070). */
+  async function requestClose(): Promise<void> {
+    if (dirty && !(await askLeave())) return;
+    await close();
+  }
+
+  /** „Neu laden“ after a conflict: asks first when something was typed, then takes the current entry. */
+  async function reloadAfterConflict(): Promise<void> {
+    if (entry === undefined) return;
+    if (dirty && !(await askLeave())) return;
+    const { id } = entry.entry;
+    conflict = false;
+    await onPull('plan');
+    const read = await readPlanSnapshot(store);
+    const fresh = read === undefined ? undefined : planEntryOf(read, id);
+    if (fresh === undefined) {
+      notify(de.plan.notFound, null);
+      await close();
+      return;
+    }
+    entry = fresh;
+    form = toPlanForm(fresh.entry, recipes, {
+      date,
+      mealId,
+      persons: settings.householdPersons,
+      meal: settings.meals.find((m) => m.id === mealId),
+    });
+    saved = $state.snapshot(form);
   }
 
   async function save(event: SubmitEvent): Promise<void> {
@@ -188,6 +237,7 @@
       return;
     }
     errors = {};
+    conflict = false;
     busy = true;
     const result =
       entry === undefined
@@ -230,8 +280,11 @@
     await close();
   }
 
+  let deleteDialog = $state<{ ask: () => Promise<boolean> }>();
+
   async function remove(): Promise<void> {
     if (entry === undefined) return;
+    if (!(await deleteDialog?.ask())) return;
     const { id } = entry.entry;
     busy = true;
     const path = `/api/plan/${encodeURIComponent(id)}?version=${String(entry.version)}`;
@@ -314,16 +367,10 @@
   async function failed(status: number, body: unknown): Promise<void> {
     const invalid = invalidResponse.safeParse(body);
     if (status === 422 && invalid.success) {
-      const paths = invalid.data.findings.map((f) => f.path);
-      if (paths.includes('recipeId')) errors = { recipe: de.plan.unknownRecipe };
-      else if (paths.some((path) => path.startsWith('personIds'))) {
-        errors = { people: de.plan.unknownPerson };
-        if (people !== undefined) void loadPeople();
-      } else errors = { general: de.errors.network };
+      errors = planFindings(invalid.data.findings);
+      if (errors.people !== undefined && people !== undefined) void loadPeople();
     } else if (status === 409 && conflictResponse.safeParse(body).success) {
-      await onPull('plan');
-      notify(de.editor.changedElsewhere, null);
-      await close();
+      conflict = true;
     } else if (status === 404) {
       await onPull('plan');
       notify(de.plan.notFound, null);
@@ -346,7 +393,7 @@
   aria-labelledby="plan-editor-title"
   oncancel={(event) => {
     event.preventDefault();
-    void close();
+    void requestClose();
   }}
 >
   <h2 id="plan-editor-title" tabindex="-1" bind:this={title}>
@@ -487,10 +534,24 @@
     />
 
     {@render fieldError('general')}
+    {#if conflict}
+      <div class="message" role="alert">
+        <p>{de.editor.conflictItem}</p>
+        <button
+          use:tip={de.tips.recipes.reload}
+          class="secondary"
+          type="button"
+          onclick={reloadAfterConflict}><Sync />{de.editor.reload}</button
+        >
+      </div>
+    {/if}
 
     <div class="button-row">
       <button use:tip={de.tips.common.save} type="submit" class="primary" disabled={locked}
         ><Check />{de.plan.save}</button
+      >
+      <button use:tip={de.tips.common.cancel} class="secondary" type="button" onclick={requestClose}
+        ><Close />{de.plan.cancel}</button
       >
       {#if entry !== undefined && entry.entry.recipeId !== undefined && toCook(entry.entry)}
         <a
@@ -559,17 +620,6 @@
           {de.replan.button}
         </button>
       {/if}
-      {#if entry !== undefined}
-        <button
-          use:tip={de.tips.plan.deleteEntry}
-          type="button"
-          class="danger"
-          disabled={locked}
-          onclick={remove}
-          ><Trash />
-          {de.plan.delete}
-        </button>
-      {/if}
       {#if entry !== undefined && !offline}
         <a
           use:tip={de.tips.plan.exportItem}
@@ -581,9 +631,17 @@
           download><Download />{de.calendar.export}</a
         >
       {/if}
-      <button use:tip={de.tips.common.cancel} class="secondary" type="button" onclick={close}
-        ><Close />{de.plan.cancel}</button
-      >
+      {#if entry !== undefined}
+        <button
+          use:tip={de.tips.plan.deleteEntry}
+          type="button"
+          class="danger"
+          disabled={locked}
+          onclick={remove}
+          ><Trash />
+          {de.plan.delete}
+        </button>
+      {/if}
     </div>
   </form>
 </dialog>
@@ -617,6 +675,18 @@
     }}
   />
 {/if}
+
+<ConfirmDialog
+  bind:this={deleteDialog}
+  text={fill(de.confirm.delete, {
+    name: form.recipe.trim() || form.text.trim() || de.confirm.unnamed,
+  })}
+  confirm={de.plan.delete}
+  confirmTip={de.tips.confirmDelete.yes}
+  cancel={de.editor.cancel}
+  cancelTip={de.tips.confirmDelete.no}
+  danger
+/>
 
 <style>
   dialog {

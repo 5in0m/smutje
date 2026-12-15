@@ -55,7 +55,9 @@
     </div>
     <span class="hint" id="keep-help">{de.keep.help}</span>
     {#if finding !== undefined}
-      <span class="error" role="alert">{de.keep[finding]}</span>
+      <span class="error" role="alert"
+        >{finding === 'badMin' ? de.findings.amount : de.keep.needUnit}</span
+      >
     {/if}
   {/if}
   <label>

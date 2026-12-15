@@ -207,8 +207,8 @@
         ignoredChanges += 1;
       }}
     />
-    <IgnoredTerms reloadKey={reloadKey + ignoredChanges} {notify} />
   {/if}
+  <IgnoredTerms reloadKey={reloadKey + ignoredChanges} {notify} {offline} />
 </section>
 
 <style>

@@ -4,8 +4,10 @@
   import LoadFailed from '../components/LoadFailed.svelte';
   import Scan from '../icons/Scan.svelte';
   import Trash from '../icons/Trash.svelte';
+  import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import Close from '../icons/Close.svelte';
   import Check from '../icons/Check.svelte';
+  import Sync from '../icons/Sync.svelte';
   import { untrack } from 'svelte';
   import { listPeopleResponse, type PersonView } from '../../domain/contract/accounts.ts';
   import { setPriceResponse } from '../../domain/contract/products.ts';
@@ -29,10 +31,11 @@
   import PackFields from '../components/PackFields.svelte';
   import ProductLookup from '../components/ProductLookup.svelte';
   import ScanBox from '../components/ScanBox.svelte';
-  import { de } from '../i18n/de.ts';
+  import { de, fill } from '../i18n/de.ts';
   import type { LocalStore } from '../local/store.ts';
   import type { Notify } from '../notice.ts';
   import { productOf } from '../offline/pantry-area.ts';
+  import { askLeave, isDirty, setLeaveGuard } from '../leave-guard.ts';
   import { canLookup, currentOfForm, withLookupForm, type LookupPick } from '../product-lookup.ts';
   import { readPantrySnapshot } from '../offline/pantry-local.ts';
   import { readRecipeSnapshot } from '../offline/recipes-local.ts';
@@ -77,7 +80,7 @@
   let people = $state<PersonView[] | undefined>(undefined);
   let status = $state<'loading' | 'ready' | 'missing' | 'no-device'>('loading');
   let errors = $state<Partial<Record<ProductField, string>>>({});
-  let changed = $state(false);
+  let conflict = $state(false);
   let busy = $state(false);
   let scanning = $state(false);
   let offEnabled = $state(false);
@@ -100,6 +103,18 @@
     }
   }
 
+  /** The form as loaded or last saved; typed changes differ from it (ADR-070). */
+  let baseline = $state<ProductForm | undefined>(undefined);
+  const dirty = $derived(
+    status === 'ready' && isDirty(baseline, form === undefined ? undefined : $state.snapshot(form)),
+  );
+  $effect(() => {
+    setLeaveGuard(dirty ? askLeave : undefined);
+  });
+  $effect(() => () => {
+    setLeaveGuard(undefined);
+  });
+
   async function loadOnce(): Promise<void> {
     status = 'loading';
     errors = {};
@@ -120,6 +135,7 @@
     product = found?.product;
     version = found?.version ?? 0;
     form = toProductForm(found?.product, foods);
+    baseline = $state.snapshot(form);
     status = 'ready';
   }
 
@@ -140,6 +156,7 @@
   async function done(message: string, tx: number | null, target?: string): Promise<void> {
     notify(message, tx, 'pantry');
     await onPull('pantry');
+    setLeaveGuard(undefined);
     navigate(target ?? '/produkte');
   }
 
@@ -155,7 +172,7 @@
       return;
     }
     busy = true;
-    changed = false;
+    conflict = false;
     if (id === undefined) {
       const body =
         built.cents === undefined
@@ -246,14 +263,16 @@
     const result = await sendJson('POST', path, { code: scan.code, version }, setPriceResponse);
     busy = false;
     if (!result.ok) {
-      await failed(result.status, result.body);
+      await failedCode(result.status, result.body);
       return;
     }
-    errors = {};
+    clearCodeError();
     scanning = false;
     version = result.value.version;
     product = { ...product, eans: [...product.eans.filter((c) => c !== scan.code), scan.code] };
     form = withCode(form, scan.code);
+    // The code is stored at once; only the codes of the baseline move, typed changes stay changes.
+    if (baseline !== undefined) baseline = withCode(baseline, scan.code);
     if (result.value.tx !== null) notify(de.undo.saved, result.value.tx, 'pantry');
     await onPull('pantry');
   }
@@ -269,19 +288,23 @@
     const result = await sendJson('PUT', path, { product: built.draft, version }, writeResponse);
     busy = false;
     if (!result.ok) {
-      await failed(result.status, result.body);
+      await failedCode(result.status, result.body);
       return;
     }
-    errors = {};
+    clearCodeError();
     version = result.value.version ?? version;
     product = without;
     form = withoutCode(form, code);
+    if (baseline !== undefined) baseline = withoutCode(baseline, code);
     notify(de.undo.saved, result.value.tx, 'pantry');
     await onPull('pantry');
   }
 
+  let deleteDialog = $state<{ ask: () => Promise<boolean> }>();
+
   async function remove(): Promise<void> {
     if (id === undefined) return;
+    if (!(await deleteDialog?.ask())) return;
     busy = true;
     const path = `/api/products/${encodeURIComponent(id)}?version=${String(version)}`;
     const result = await sendJson('DELETE', path, undefined, writeResponse);
@@ -290,14 +313,53 @@
     else await failed(result.status, result.body);
   }
 
+  /** After a code was saved only the message at the codes goes; other messages stay (A8). */
+  function clearCodeError(): void {
+    const next = { ...errors };
+    delete next.eans;
+    errors = next;
+  }
+
+  /** A conflict while adding or removing a code: take product, version and codes from the fresh copy; what was typed stays (A8). */
+  async function failedCode(code: number, body: unknown): Promise<void> {
+    if (
+      code !== 409 ||
+      !conflictResponse.safeParse(body).success ||
+      id === undefined ||
+      form === undefined
+    ) {
+      await failed(code, body);
+      return;
+    }
+    await onPull('pantry');
+    const snapshot = await readPantrySnapshot(store);
+    const found = snapshot === undefined ? undefined : productOf(snapshot, id);
+    if (found === undefined) {
+      await failed(404, body);
+      return;
+    }
+    const eans = found.product.eans.join(' ');
+    product = found.product;
+    version = found.version;
+    form = { ...form, eans };
+    if (baseline !== undefined) baseline = { ...baseline, eans };
+    errors = { ...errors, eans: de.editor.changedElsewhere };
+  }
+
+  /** „Neu laden“ after a conflict: asks first when something was typed (Q6), then takes the pantry again. */
+  async function reloadAfterConflict(): Promise<void> {
+    if (dirty && !(await askLeave())) return;
+    conflict = false;
+    await onPull('pantry');
+    await load();
+  }
+
   async function failed(code: number, body: unknown): Promise<void> {
     const invalid = invalidResponse.safeParse(body);
     if (code === 422 && invalid.success) {
       errors = productFindings(invalid.data.findings);
     } else if (code === 409 && conflictResponse.safeParse(body).success) {
-      await onPull('pantry');
-      await load();
-      changed = true;
+      conflict = true;
     } else if (code === 404) {
       await onPull('pantry');
       await load();
@@ -319,7 +381,6 @@
 <section aria-labelledby="product-editor-title" class="page">
   <h2 id="product-editor-title">{id === undefined ? de.products.new : de.products.title}</h2>
 
-  {#if changed}<p class="notice" role="status">{de.editor.changedElsewhere}</p>{/if}
   {#if offline}<p class="message" role="status">{de.pantry.needOnline}</p>{/if}
 
   {#if loadFailed}
@@ -351,6 +412,7 @@
           name="food"
           list="product-foods"
           autocomplete="off"
+          aria-invalid={errors.food ? 'true' : undefined}
           aria-describedby={describedBy('food')}
         />
         <datalist id="product-foods">
@@ -368,6 +430,7 @@
           name="price"
           inputmode="decimal"
           autocomplete="off"
+          aria-invalid={errors.price ? 'true' : undefined}
           aria-describedby={describedBy('price')}
         />
         {#if product !== undefined && basePriceText(product, currency)}
@@ -384,6 +447,7 @@
             name="eans"
             inputmode="numeric"
             autocomplete="off"
+            aria-invalid={errors.eans ? 'true' : undefined}
             aria-describedby={describedBy('eans')}
           />
           {@render fieldError('eans')}
@@ -427,6 +491,17 @@
       {/if}
 
       {#if errors.general}<p class="message" role="alert">{errors.general}</p>{/if}
+      {#if conflict}
+        <div class="message" role="alert">
+          <p>{de.editor.conflictItem}</p>
+          <button
+            use:tip={de.tips.recipes.reload}
+            class="secondary"
+            type="button"
+            onclick={reloadAfterConflict}><Sync />{de.editor.reload}</button
+          >
+        </div>
+      {/if}
 
       <div class="button-row">
         <button
@@ -507,6 +582,16 @@
   {/if}
 </section>
 
+<ConfirmDialog
+  bind:this={deleteDialog}
+  text={fill(de.confirm.delete, { name: form?.name.trim() ?? '' })}
+  confirm={de.pantry.delete}
+  confirmTip={de.tips.confirmDelete.yes}
+  cancel={de.editor.cancel}
+  cancelTip={de.tips.confirmDelete.no}
+  danger
+/>
+
 <style>
   form {
     display: flex;
@@ -552,11 +637,6 @@
   .message {
     color: var(--danger);
     font-weight: 600;
-  }
-  .notice {
-    padding: 0.5rem 1rem;
-    border-left: 4px solid var(--accent);
-    background: var(--surface);
   }
   .empty {
     color: var(--muted);

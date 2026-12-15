@@ -14,7 +14,9 @@ function toFinding(issue: z.core.$ZodIssue): Finding {
   const path = issue.path.map(String).join('.');
   if (issue.code === 'custom') return { level: 'error', path, code: issue.message };
   if (issue.code === 'too_small') {
-    return { level: 'error', path, code: issue.code, params: { limit: Number(issue.minimum) } };
+    // Numbers under the minimum get their own text; strings keep „Bitte ausfüllen.“.
+    const code = issue.origin === 'number' ? 'too_small_number' : issue.code;
+    return { level: 'error', path, code, params: { limit: Number(issue.minimum) } };
   }
   if (issue.code === 'too_big') {
     return { level: 'error', path, code: issue.code, params: { limit: Number(issue.maximum) } };

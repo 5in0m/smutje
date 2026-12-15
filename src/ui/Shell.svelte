@@ -4,9 +4,12 @@
   import { changesResponse } from '../domain/contract/recipes.ts';
   import type { SyncArea } from '../domain/offline/news.ts';
   import { getJson } from './api/client.ts';
+  import ConfirmDialog from './components/ConfirmDialog.svelte';
   import NavBar from './components/NavBar.svelte';
   import TipLayer from './components/TipLayer.svelte';
   import UndoToast from './components/UndoToast.svelte';
+  import Pencil from './icons/Pencil.svelte';
+  import Undo from './icons/Undo.svelte';
   import { de, fill } from './i18n/de.ts';
   import type { LocalStore } from './local/store.ts';
   import type { Notice, NoticeLink, Refresh } from './notice.ts';
@@ -15,6 +18,7 @@
   import { startPolling, type PullResult } from './offline/sync.ts';
   import { track } from './track.ts';
   import { NO_FILTER, sameFilter, type ListFilter } from './recipe-list.ts';
+  import { setLeavePrompt } from './leave-guard.ts';
   import { startRouter, type Route } from './router.ts';
   import { setTipsEnabled } from './tip.ts';
   import { splitOf, SPLIT_QUERY, type SplitList } from './split-view.ts';
@@ -209,6 +213,17 @@
   const navigate = (path: string): void => {
     navigateTo(path);
   };
+
+  /** The one question before unsaved changes are lost (ADR-070). */
+  let leaveDialog = $state<{ ask: () => Promise<boolean> }>();
+  $effect(() => {
+    const dialog = leaveDialog;
+    if (dialog === undefined) return;
+    setLeavePrompt(() => dialog.ask());
+    return () => {
+      setLeavePrompt(undefined);
+    };
+  });
 
   $effect(() => {
     const router = startRouter((next) => {
@@ -574,6 +589,17 @@
   </div>
 {/if}
 <UndoToast {notice} onUndone={afterUndo} />
+<ConfirmDialog
+  bind:this={leaveDialog}
+  text={de.leave.title}
+  confirm={de.leave.discard}
+  confirmTip={de.tips.leave.discard}
+  cancel={de.leave.keep}
+  cancelTip={de.tips.leave.keep}
+  danger
+  confirmIcon={Undo}
+  cancelIcon={Pencil}
+/>
 <TipLayer />
 
 <style>

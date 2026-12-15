@@ -7,7 +7,11 @@ import {
   createPlanEntry,
   createRecipe,
   dayInBrowser,
+  discardChanges,
+  isZentrale,
+  leaveDialog,
   login,
+  mainMenu,
   syncPantry,
   syncPlan,
   syncRecipes,
@@ -146,6 +150,71 @@ test('change the title', async ({ page }) => {
   await expect(
     page.getByRole('heading', { level: 2, name: `Neuer Titel ${project()}`, exact: true }),
   ).toBeVisible();
+});
+
+test('unsaved changes ask before leaving over the menu, back and reload (Q4)', async ({ page }) => {
+  await login(page);
+  const old = `Bleibtitel ${project()}`;
+  const id = await createRecipe(page, { title: old });
+  await syncRecipes(page);
+  await page.goto(`/rezepte/${id}`);
+  // On the phone the menu hides while typing; there „Abbrechen“ is the own link that leaves.
+  const away = isZentrale(page)
+    ? { link: mainMenu(page).getByRole('link', { name: de.nav.plan }), url: /\/plan$/ }
+    : {
+        link: page.getByRole('link', { name: de.editor.cancel }),
+        url: new RegExp(`/rezepte/${id}$`),
+      };
+
+  // Without a change the editor lets go at once.
+  await page.getByRole('link', { name: de.recipes.edit }).click();
+  const title = page.locator('input[name="title"]');
+  await expect(title).toHaveValue(old);
+  await away.link.click();
+  await expect(page).toHaveURL(away.url);
+  await expect(leaveDialog(page)).toBeHidden();
+
+  // With a change: the menu asks; „Weiter bearbeiten“ keeps everything. Into the editor over
+  // the link, so that back stays inside the app (popstate, not a new page).
+  await page.goto(`/rezepte/${id}`);
+  await page.getByRole('link', { name: de.recipes.edit }).click();
+  await expect(title).toHaveValue(old);
+  await title.fill(`Getippt ${project()}`);
+  await away.link.click();
+  const dialog = leaveDialog(page);
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: de.leave.keep }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`/rezepte/${id}/bearbeiten$`));
+  await expect(title).toHaveValue(`Getippt ${project()}`);
+
+  // Back in the browser asks too and keeps the address.
+  await page.goBack();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: de.leave.keep }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`/rezepte/${id}/bearbeiten$`));
+  await expect(title).toHaveValue(`Getippt ${project()}`);
+
+  // „Verwerfen“ leaves.
+  await away.link.click();
+  await discardChanges(page);
+  await expect(page).toHaveURL(away.url);
+
+  // Reload with a change: the browser asks with its own question (`beforeunload`). Playwright
+  // does not keep the page on `dismiss()` here, so the test accepts and finds the saved title.
+  await page.goto(`/rezepte/${id}`);
+  await page.getByRole('link', { name: de.recipes.edit }).click();
+  await expect(title).toHaveValue(old);
+  await title.fill(`Getippt ${project()}`);
+  let asked = '';
+  page.once('dialog', (question) => {
+    asked = question.type();
+    void question.accept();
+  });
+  await page.reload();
+  expect(asked).toBe('beforeunload');
+  await expect(title).toHaveValue(old);
 });
 
 test('delete and undo', async ({ page }) => {

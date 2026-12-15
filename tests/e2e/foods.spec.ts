@@ -7,7 +7,9 @@ import { expectTidyLayout } from './layout.ts';
 import {
   createRecipe,
   dropFood,
+  discardChanges,
   dropFoodsNamed,
+  leaveDialog,
   login,
   ownFood,
   syncPantry,
@@ -456,6 +458,24 @@ test('„Umrechnung“: Richtwert im Steckbrief, eigener Wert im Editor, bleibt 
   await dropFood(page, id);
 });
 
+test('Speichern zeigt alle Fehler auf einmal: Umrechnung und Nährwerte (Q10)', async ({ page }) => {
+  test.skip(test.info().project.name !== 'chrome', 'chrome only: one writer on the shared server');
+  const name = `Wirsing ${test.info().project.name}`;
+  await login(page);
+  await dropFoodsNamed(page, name);
+  // No error check: the editor of an own food asks for its default, which answers 404 on purpose.
+  const id = await ownFood(page, name);
+  await syncRecipes(page);
+
+  await page.goto(`/lebensmittel/${id}/bearbeiten`);
+  await page.getByLabel(de.foods.measures.stueck).fill('0');
+  await page.getByLabel(de.foods.nutrientFields.kcal).fill('25');
+  await page.getByRole('button', { name: de.foods.save }).click();
+  await expect(page.getByText(de.foods.measures.bad)).toBeVisible();
+  await expect(page.getByText(de.foods.nutrientsPartial)).toBeVisible();
+  await dropFood(page, id);
+});
+
 test('„Nährwerte je 100 g“: acht eigene Werte im Editor, Steckbrief zeigt Werte und Quelle (M16)', async ({
   page,
 }) => {
@@ -623,4 +643,54 @@ test('"Nährwerte schätzen" fills only empty fields and saves nothing (M17)', a
   await expect(page.locator('input[name="nutrient-protein"]')).toHaveValue('14,1');
   await expect(page.locator('[data-ai-nutrients]')).toHaveCount(1);
   await dropFood(page, id);
+});
+
+test('the food editor asks before leaving with unsaved changes (Q6)', async ({ page }) => {
+  await login(page);
+  await syncRecipes(page);
+  await page
+    .goto('/lebensmittel')
+    .then(() => page.getByRole('link', { name: de.foods.new }).click());
+  const cancel = page.getByRole('link', { name: de.editor.cancel, exact: true });
+  const field = page.getByLabel(de.foods.name, { exact: true });
+
+  // Without a change the editor lets go at once.
+  await cancel.click();
+  await expect(page).toHaveURL(new RegExp('/lebensmittel$'));
+  await expect(leaveDialog(page)).toBeHidden();
+
+  // With a change it asks; „Weiter bearbeiten“ keeps what was typed.
+  await page
+    .goto('/lebensmittel')
+    .then(() => page.getByRole('link', { name: de.foods.new }).click());
+  await field.fill(`Getippt ${test.info().project.name}`);
+  await cancel.click();
+  await expect(leaveDialog(page)).toBeVisible();
+  await leaveDialog(page).getByRole('button', { name: de.leave.keep }).click();
+  await expect(leaveDialog(page)).toBeHidden();
+  await expect(field).toHaveValue(`Getippt ${test.info().project.name}`);
+
+  // „Verwerfen“ leaves.
+  await cancel.click();
+  await discardChanges(page);
+  await expect(page).toHaveURL(new RegExp('/lebensmittel$'));
+});
+
+test('"Ohne Lebensmittel" without network: one note, the buttons are off (C5)', async ({
+  page,
+  context,
+}) => {
+  await login(page);
+  await syncRecipes(page);
+  await page.goto('/lebensmittel');
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+
+  await context.setOffline(true);
+  await page.reload();
+  const section = page.getByRole('region', { name: de.foods.ignoredTitle });
+  // The food list says it once at the top; the section only greys out.
+  await expect(page.getByText(de.foods.needOnline)).toHaveCount(1);
+  await expect(page.getByText(de.foods.needOnline)).toBeVisible();
+  await expect(section.getByLabel(de.foods.ignoredTitle)).toBeDisabled();
+  await expect(section.getByRole('button', { name: de.foods.ignoredAdd })).toBeDisabled();
 });

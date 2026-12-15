@@ -18,7 +18,7 @@ describe('occasion rows', () => {
   it('gives a new kind an id from its name and splits the lists', () => {
     const rows = [
       ...toOccasionRows(defaultOccasionTypes),
-      { ...emptyOccasionRow(), name: 'Grillfest', tags: 'Grillen, salat, ,Grillen', leadDays: 2 },
+      { ...emptyOccasionRow(), name: 'Grillfest', tags: 'Grillen, salat, ,Grillen', leadDays: '2' },
     ];
     expect(fromOccasionRows(rows).at(-1)).toEqual({
       id: 'grillfest',

@@ -114,16 +114,36 @@ describe('fromForm', () => {
     });
   });
 
-  it('passes text that is no number on, so that the server names the field', () => {
-    const result = fromForm({ ...toForm(undefined, 2), prep: 'zehn' }, undefined);
-    expect(result.ok && result.draft['prepMinutes']).toBe('zehn');
+  it('reads a typed time as a number', () => {
+    const result = fromForm({ ...toForm(undefined, 2), prep: '90' }, undefined);
+    expect(result.ok && result.draft['prepMinutes']).toBe(90);
   });
 
   it.each(['0', '101', '2,5', ''])('refuses %j persons', (persons) => {
     expect(fromForm({ ...toForm(undefined, 2), persons }, undefined)).toEqual({
       ok: false,
-      findings: [{ level: 'error', path: 'sourceServings', code: 'other' }],
+      findings: [{ level: 'error', path: 'sourceServings', code: 'persons-range' }],
     });
+  });
+
+  it.each(['-5', '2,5', '10001', 'zehn'])('refuses the time %j on the device (Q3)', (prep) => {
+    const result = fromForm({ ...toForm(undefined, 2), prep }, undefined);
+    expect(result).toEqual({
+      ok: false,
+      findings: [
+        { level: 'error', path: 'prepMinutes', code: 'minutes-range', params: { max: 10000 } },
+      ],
+    });
+    expect(findingsByField(result.ok ? [] : result.findings)['prep']).toBe(
+      'Bitte eine ganze Zahl von 0 bis 10000 eingeben.',
+    );
+  });
+
+  it('shows persons out of range with the sentence of the plan dialog', () => {
+    const result = fromForm({ ...toForm(undefined, 2), persons: '0' }, undefined);
+    expect(findingsByField(result.ok ? [] : result.findings)['persons']).toBe(
+      de.plan.personsInvalid,
+    );
   });
 });
 

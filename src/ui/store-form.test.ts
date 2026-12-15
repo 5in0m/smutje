@@ -1,7 +1,7 @@
 // Tests the store editor functions: moving aisles, searching foods, the chosen foods (ADR-014).
 import { describe, expect, it } from 'vitest';
 import type { Food } from '../domain/model/schema.ts';
-import { chosenFoods, foodMatches, moveAisle } from './store-form.ts';
+import { chosenFoods, foodMatches, moveAisle, storeFindings } from './store-form.ts';
 
 const food = (id: string, name: string, synonyms: string[] = []): Food => ({
   id,
@@ -43,5 +43,21 @@ describe('chosenFoods', () => {
       { id: 'birne', name: 'Birne' },
       { id: 'weg', name: 'weg' },
     ]);
+  });
+});
+
+describe('storeFindings', () => {
+  it('puts a finding on the name at the name and any other in the general line (Q7)', () => {
+    const texts = storeFindings([
+      { level: 'error', path: 'name', code: 'too_small' },
+      { level: 'error', path: 'foodIds.0', code: 'unknown-food' },
+    ]);
+    expect(texts.name).toBe('Bitte ausfüllen.');
+    expect(texts.general).toBeTruthy();
+  });
+  it('joins two findings of one field once and gives nothing for none', () => {
+    const same = { level: 'error', path: 'name', code: 'too_small' } as const;
+    expect(storeFindings([same, same])).toEqual({ name: 'Bitte ausfüllen.' });
+    expect(storeFindings([])).toEqual({});
   });
 });

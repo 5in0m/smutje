@@ -3,6 +3,7 @@
   import { tip } from '../tip.ts';
   import LoadFailed from '../components/LoadFailed.svelte';
   import Trash from '../icons/Trash.svelte';
+  import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import Close from '../icons/Close.svelte';
   import Undo from '../icons/Undo.svelte';
   import Check from '../icons/Check.svelte';
@@ -29,6 +30,7 @@
     type KeepFinding,
     type KeepForm,
   } from '../keep-form.ts';
+  import { askLeave, isDirty, setLeaveGuard } from '../leave-guard.ts';
   import { readPantrySnapshot } from '../offline/pantry-local.ts';
   import { addSynonym, foodFindings, MAX_SYNONYMS, type FoodField } from '../food-list.ts';
   import { de, fill } from '../i18n/de.ts';
@@ -76,12 +78,29 @@
   let conflict = $state(false);
   let busy = $state(false);
   let dialog = $state<HTMLDialogElement>();
-  let deleteDialog = $state<HTMLDialogElement>();
+  let deleteDialog = $state<{ ask: () => Promise<boolean> }>();
   const isNew = $derived(id === undefined);
   const card = (articleId: string): string => `/haushaltsartikel/${encodeURIComponent(articleId)}`;
 
   const locked = $derived(readOnly || offline || busy);
   const isOwn = $derived(!isNew && !readOnly && status === 'ready' && preset === undefined);
+
+  /** The form as loaded or last saved; typed changes differ from it (ADR-070). */
+  let baseline = $state<unknown>(undefined);
+  const snapshotForm = (): unknown => ({
+    name,
+    aisle,
+    synonyms: $state.snapshot(synonyms),
+    newSynonym,
+    keepForm: $state.snapshot(keepForm),
+  });
+  const dirty = $derived(status === 'ready' && !readOnly && isDirty(baseline, snapshotForm()));
+  $effect(() => {
+    setLeaveGuard(dirty ? askLeave : undefined);
+  });
+  $effect(() => () => {
+    setLeaveGuard(undefined);
+  });
 
   function fillForm(food: Food): void {
     name = food.name;
@@ -92,6 +111,7 @@
     errors = {};
     keepForm = keepToForm(food);
     keepFinding = undefined;
+    baseline = snapshotForm();
     void loadChoices(food.id);
   }
 
@@ -215,6 +235,7 @@
       if (created.ok) {
         await keepOnDevice({ ...food, id: created.value.id }, true);
         notify(de.foods.saved, created.value.tx, 'area');
+        setLeaveGuard(undefined);
         navigate(card(created.value.id));
         return;
       }
@@ -234,6 +255,7 @@
       errors = {};
       await keepOnDevice(food);
       notify(de.foods.saved, result.value.tx, 'area');
+      setLeaveGuard(undefined);
       navigate(card(food.id));
       return;
     }
@@ -253,7 +275,7 @@
   }
 
   async function remove(): Promise<void> {
-    deleteDialog?.close();
+    if (!(await deleteDialog?.ask())) return;
     if (saved === undefined || locked) return;
     busy = true;
     const result = await sendJson(
@@ -270,6 +292,7 @@
     const gone = saved.id;
     await changeRecipes(device, store, (snapshot) => withoutFood(snapshot, gone));
     notify(de.foods.deleted, result.value.tx, 'area');
+    setLeaveGuard(undefined);
     navigate('/haushaltsartikel');
   }
 
@@ -434,7 +457,7 @@
             type="button"
             class="danger"
             disabled={locked}
-            onclick={() => deleteDialog?.showModal()}
+            onclick={remove}
             ><Trash />
             {de.foods.delete}
           </button>
@@ -459,22 +482,15 @@
   </div>
 </dialog>
 
-<dialog bind:this={deleteDialog} aria-labelledby="household-delete-confirm">
-  <p id="household-delete-confirm">
-    {fill(de.foods.deleteConfirm, { name: saved?.name ?? '' })}
-  </p>
-  <div class="dialog-actions">
-    <button
-      use:tip={de.tips.common.cancel}
-      class="secondary"
-      type="button"
-      onclick={() => deleteDialog?.close()}><Close />{de.editor.cancel}</button
-    >
-    <button use:tip={de.tips.foods.deleteYes} type="button" class="danger" onclick={remove}
-      ><Trash />{de.foods.delete}</button
-    >
-  </div>
-</dialog>
+<ConfirmDialog
+  bind:this={deleteDialog}
+  text={fill(de.confirm.delete, { name: saved?.name ?? '' })}
+  confirm={de.foods.delete}
+  confirmTip={de.tips.foods.deleteYes}
+  cancel={de.editor.cancel}
+  cancelTip={de.tips.common.cancel}
+  danger
+/>
 
 <style>
   .back {

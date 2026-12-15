@@ -1,4 +1,4 @@
-<!-- Creates or edits a recipe: ingredients line by line, per person or fixed amount, findings at the field, foods per ingredient (ARCHITECTURE.md §7, §8, ADR-010, ADR-031). -->
+<!-- Creates or edits a recipe: ingredients line by line, per person or fixed amount, findings at the field, foods per ingredient; asks before unsaved changes are lost (ARCHITECTURE.md §7, §8, ADR-010, ADR-031, ADR-070). -->
 <script lang="ts">
   import { tip } from '../tip.ts';
   import LoadFailed from '../components/LoadFailed.svelte';
@@ -17,6 +17,7 @@
   import type { Recipe } from '../../domain/model/schema.ts';
   import { getJson, sendJson } from '../api/client.ts';
   import IngredientPreview from '../components/IngredientPreview.svelte';
+  import { askLeave, isDirty, setLeaveGuard } from '../leave-guard.ts';
   import RecipeFoods from '../components/RecipeFoods.svelte';
   import { de, fill } from '../i18n/de.ts';
   import type { LocalStore } from '../local/store.ts';
@@ -71,6 +72,24 @@
   let ignored = $state<string[]>([]);
   let aiReady = $state(false);
 
+  /** The form as loaded or last saved; typed changes differ from it (ADR-070). */
+  let saved = $state<unknown>(undefined);
+  const dirty = $derived(
+    form !== undefined &&
+      isDirty(saved, { form: $state.snapshot(form), choices: $state.snapshot(choices) }),
+  );
+
+  $effect(() => {
+    setLeaveGuard(dirty ? askLeave : undefined);
+  });
+  $effect(() => () => {
+    setLeaveGuard(undefined);
+  });
+
+  const markSaved = (): void => {
+    saved = { form: $state.snapshot(form), choices: $state.snapshot(choices) };
+  };
+
   const choiceMap = $derived(new Map(Object.entries(choices)));
   const ignoredSet = $derived(new Set(ignored));
   const foodLines = $derived(
@@ -112,6 +131,7 @@
       .sort((a, b) => a.name.localeCompare(b.name, 'de'));
     ignored = snapshot.settings.ignoredTerms ?? [];
     choices = {};
+    markSaved();
     status = 'ready';
   }
 
@@ -160,6 +180,7 @@
 
   /** After a conflict the copy on the device is outdated: take this recipe from the server first. */
   async function reloadFromServer(): Promise<void> {
+    if (dirty && !(await askLeave())) return;
     if (id !== undefined) await refreshRecipe(device, store, id, getRecipeFromServer);
     await load();
   }
@@ -191,6 +212,8 @@
           );
     busy = false;
     if (result.ok) {
+      markSaved();
+      setLeaveGuard(undefined);
       const target = id ?? result.value.id;
       if (target !== undefined) {
         await keepOnDevice(target, built.draft, result.value.version);
@@ -223,7 +246,7 @@
   <h2 id="editor-title">{id === undefined ? de.editor.titleNew : de.editor.titleEdit}</h2>
 
   {#if changedElsewhere}<p class="notice" role="status">{de.editor.changedElsewhere}</p>{/if}
-  {#if offline}<p class="message" role="status">{de.offline.readOnly}</p>{/if}
+  {#if offline}<p class="message" role="status">{de.pantry.needOnline}</p>{/if}
 
   {#if loadFailed}
     <LoadFailed onRetry={() => void load()} />
@@ -265,6 +288,7 @@
               bind:value={form.persons}
               name="persons"
               inputmode="numeric"
+              aria-invalid={errors.persons ? 'true' : undefined}
               aria-describedby={describedBy('persons')}
             />
             {@render fieldError('persons')}
@@ -278,6 +302,7 @@
                 bind:value={form.fixedAmount}
                 name="fixed-amount"
                 inputmode="decimal"
+                aria-invalid={errors.fixedAmount ? 'true' : undefined}
                 aria-describedby={describedBy('fixedAmount')}
               />
               {@render fieldError('fixedAmount')}
@@ -347,6 +372,7 @@
               bind:value={form[field]}
               name={field}
               inputmode="numeric"
+              aria-invalid={errors[field] ? 'true' : undefined}
               aria-describedby={describedBy(field)}
             />
             {@render fieldError(field)}

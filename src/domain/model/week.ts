@@ -23,6 +23,16 @@ export function weekdayOf(date: string): number {
   return day === 0 ? 7 : day;
 }
 
+/** The days the week view shows: `date` and the six after it, or the week that holds `date` (W2). */
+export function viewDays(
+  date: string,
+  weekView: 'today' | 'weekStart',
+  weekStart: number,
+): string[] {
+  if (weekView === 'weekStart') return weekDays(date, weekStart);
+  return Array.from({ length: 7 }, (_, index) => addDays(date, index));
+}
+
 /** The seven days of the week that contains `date`, starting on `weekStart` (1 = Monday … 7 = Sunday). */
 export function weekDays(date: string, weekStart: number): string[] {
   const back = (weekdayOf(date) - weekStart + 7) % 7;

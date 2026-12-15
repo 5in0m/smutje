@@ -76,3 +76,17 @@ test('admin creates an account, it changes its password, admin removes it', asyn
   await other.close();
   expect(errors).toEqual([]);
 });
+
+test('an empty account name says „Bitte ausfüllen.“ at the field (Q9)', async ({ page }) => {
+  await login(page);
+  await page.goto('/einstellungen/konten');
+  await page
+    .getByLabel(de.accounts.login)
+    .fill(`leer${test.info().project.name}`.toLowerCase().replace(/[^a-z0-9]/g, ''));
+  await page.getByRole('button', { name: de.accounts.create }).click();
+  await expect(page.getByLabel(de.accounts.name, { exact: true })).toHaveAttribute(
+    'aria-invalid',
+    'true',
+  );
+  await expect(page.getByText(de.findings.too_small)).toBeVisible();
+});

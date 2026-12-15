@@ -1,5 +1,6 @@
 <!-- A counted pantry item of a product in packs: the stock as text, „Flaschen“ with −/+ and „Angebrochen, Rest“; the total goes back to the row as its amount (K4, ADR-012, ADR-048). -->
 <script lang="ts">
+  import { parseDecimal } from '../../domain/model/decimal.ts';
   import { untrack } from 'svelte';
   import type { PantryItem, Product } from '../../domain/model/schema.ts';
   import { packUnitOf } from '../../domain/model/package.ts';
@@ -26,11 +27,9 @@
   );
   let openError = $state<string | undefined>(undefined);
 
+  const typed = $derived(parseDecimal(amount));
   const text = $derived(
-    stockText(
-      { ...item, ...(amount.trim() === '' ? {} : { amount: Number(amount.replace(',', '.')) }) },
-      product,
-    ),
+    stockText({ ...item, ...(typed === undefined ? {} : { amount: typed }) }, product),
   );
 
   $effect(() => {

@@ -11,23 +11,26 @@
   import type { SyncArea } from '../../domain/offline/news.ts';
   import { sendJson } from '../api/client.ts';
   import Check from '../icons/Check.svelte';
+  import Sync from '../icons/Sync.svelte';
+  import { askLeave, isDirty, setLeaveGuard } from '../leave-guard.ts';
   import Download from '../icons/Download.svelte';
   import { exportItemUrl } from '../calendar-export.ts';
   import Close from '../icons/Close.svelte';
   import Trash from '../icons/Trash.svelte';
+  import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import Undo from '../icons/Undo.svelte';
-  import { de } from '../i18n/de.ts';
+  import { de, fill } from '../i18n/de.ts';
   import type { LocalStore } from '../local/store.ts';
   import type { Notify } from '../notice.ts';
   import type { DeviceState } from '../offline/device.ts';
   import { withoutTrip, withTrip } from '../offline/plan-area.ts';
-  import { changePlan } from '../offline/plan-local.ts';
+  import { changePlan, readPlanSnapshot } from '../offline/plan-local.ts';
   import type { PullResult } from '../offline/sync.ts';
   import { tip } from '../tip.ts';
   import { fromTripForm, toTripForm, type TripField, type TripForm } from '../trip-form.ts';
 
   let {
-    trip,
+    trip: initialTrip,
     date,
     settings,
     device,
@@ -50,22 +53,61 @@
     onClose: () => void | Promise<void>;
   } = $props();
 
+  /** The stored trip; „Neu laden“ after a conflict replaces it with the current one (Q8). */
+  // svelte-ignore state_referenced_locally
+  let trip = $state(initialTrip);
   let dialog = $state<HTMLDialogElement | undefined>(undefined);
   let heading = $state<HTMLHeadingElement | undefined>(undefined);
   // svelte-ignore state_referenced_locally
   let form = $state<TripForm>(toTripForm(trip?.trip, date, settings.tripDefaults));
   let errors = $state<Partial<Record<TripField | 'general', string>>>({});
   let busy = $state(false);
+  let conflict = $state(false);
+  /** The form as opened or last reloaded; typed changes differ from it (ADR-070). */
+  let saved = $state<unknown>(undefined);
+  const dirty = $derived(saved !== undefined && isDirty(saved, $state.snapshot(form)));
+  $effect(() => {
+    setLeaveGuard(dirty ? askLeave : undefined);
+  });
+  $effect(() => () => {
+    setLeaveGuard(undefined);
+  });
   const locked = $derived(offline || busy);
 
   onMount(() => {
+    saved = $state.snapshot(form);
     dialog?.showModal();
     heading?.focus();
   });
 
   async function close(): Promise<void> {
+    setLeaveGuard(undefined);
     dialog?.close();
     await onClose();
+  }
+
+  /** „Abbrechen“ and Esc: ask first when something was typed (ADR-070). */
+  async function requestClose(): Promise<void> {
+    if (dirty && !(await askLeave())) return;
+    await close();
+  }
+
+  /** „Neu laden“ after a conflict: asks first when something was typed, then takes the current trip. */
+  async function reloadAfterConflict(): Promise<void> {
+    if (trip === undefined) return;
+    if (dirty && !(await askLeave())) return;
+    const { id } = trip.trip;
+    conflict = false;
+    await onPull('plan');
+    const read = await readPlanSnapshot(store);
+    const fresh = read?.trips.find((entry) => entry.trip.id === id);
+    if (fresh === undefined) {
+      await close();
+      return;
+    }
+    trip = fresh;
+    form = toTripForm(fresh.trip, date, settings.tripDefaults);
+    saved = $state.snapshot(form);
   }
 
   /** Keeps the copy on the device current; without a plan there the whole plan comes. */
@@ -82,6 +124,7 @@
       return;
     }
     errors = {};
+    conflict = false;
     busy = true;
     const draft = {
       ...built.draft,
@@ -130,8 +173,11 @@
     await close();
   }
 
+  let deleteDialog = $state<{ ask: () => Promise<boolean> }>();
+
   async function remove(): Promise<void> {
     if (trip === undefined) return;
+    if (!(await deleteDialog?.ask())) return;
     const { id } = trip.trip;
     busy = true;
     const path = `/api/trips/${encodeURIComponent(id)}?version=${String(trip.version)}`;
@@ -155,9 +201,7 @@
         ? { until: de.trip.error.until }
         : { general: de.errors.network };
     } else if (status === 409 && conflictResponse.safeParse(body).success) {
-      await onPull('plan');
-      notify(de.editor.changedElsewhere, null);
-      await close();
+      conflict = true;
     } else if (status === 404) {
       await onPull('plan');
       await close();
@@ -179,7 +223,7 @@
   aria-labelledby="trip-editor-title"
   oncancel={(event) => {
     event.preventDefault();
-    void close();
+    void requestClose();
   }}
 >
   <h2 id="trip-editor-title" tabindex="-1" bind:this={heading}>{de.trip.editTitle}</h2>
@@ -244,11 +288,36 @@
     {/if}
 
     {@render fieldError('general')}
+    {#if conflict}
+      <div class="message" role="alert">
+        <p>{de.editor.conflictItem}</p>
+        <button
+          use:tip={de.tips.recipes.reload}
+          class="secondary"
+          type="button"
+          onclick={reloadAfterConflict}><Sync />{de.editor.reload}</button
+        >
+      </div>
+    {/if}
 
     <div class="button-row">
       <button use:tip={de.tips.plan.tripSave} type="submit" class="primary" disabled={locked}
         ><Check />{de.trip.save}</button
       >
+      <button use:tip={de.tips.common.cancel} class="secondary" type="button" onclick={requestClose}
+        ><Close />{de.plan.cancel}</button
+      >
+      {#if trip !== undefined && !offline}
+        <a
+          use:tip={de.tips.plan.exportItem}
+          class="button secondary"
+          href={exportItemUrl(`trip-${trip.trip.id}-${date}`, {
+            details: 'shopping',
+            cookAlarm: false,
+          })}
+          download><Download />{de.calendar.export}</a
+        >
+      {/if}
       {#if trip !== undefined && trip.trip.repeatWeekly}
         <button
           use:tip={de.tips.plan.tripSkip}
@@ -273,23 +342,19 @@
           onclick={remove}><Trash />{de.trip.delete}</button
         >
       {/if}
-      {#if trip !== undefined && !offline}
-        <a
-          use:tip={de.tips.plan.exportItem}
-          class="button secondary"
-          href={exportItemUrl(`trip-${trip.trip.id}-${date}`, {
-            details: 'shopping',
-            cookAlarm: false,
-          })}
-          download><Download />{de.calendar.export}</a
-        >
-      {/if}
-      <button use:tip={de.tips.common.cancel} class="secondary" type="button" onclick={close}
-        ><Close />{de.plan.cancel}</button
-      >
     </div>
   </form>
 </dialog>
+
+<ConfirmDialog
+  bind:this={deleteDialog}
+  text={fill(de.confirm.delete, { name: form.title.trim() || de.trip.editTitle })}
+  confirm={de.trip.delete}
+  confirmTip={de.tips.confirmDelete.yes}
+  cancel={de.editor.cancel}
+  cancelTip={de.tips.confirmDelete.no}
+  danger
+/>
 
 <style>
   dialog {

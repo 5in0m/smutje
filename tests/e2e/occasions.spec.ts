@@ -2,7 +2,7 @@
 // Every test uses titles and names with the project name; the server is shared by all projects.
 import { expect, test } from '@playwright/test';
 import { de } from '../../src/ui/i18n/de.ts';
-import { dayInBrowser, login, syncPlan, watchErrors } from './helpers.ts';
+import { dayInBrowser, leaveDialog, login, syncPlan, watchErrors } from './helpers.ts';
 
 const project = () => test.info().project.name;
 
@@ -120,4 +120,24 @@ test('a .ics file with two birthdays comes in as special days', async ({ page })
   const list = page.getByRole('list', { name: de.occasion.list });
   for (const name of names) await expect(list).toContainText(`Geburtstag ${name}`);
   expect(errors).toEqual([]);
+});
+
+test('„Abbrechen“ stands right after „Speichern“ in the special day dialog (Q8)', async ({
+  page,
+}) => {
+  await login(page);
+  await syncPlan(page);
+  await page.getByRole('link', { name: de.occasion.list }).click();
+  await page.getByRole('button', { name: de.occasion.add }).click();
+  const dialog = page.getByRole('dialog');
+  const row = dialog.locator('.button-row > *');
+  await expect(row.nth(0)).toContainText(de.occasion.save);
+  await expect(row.nth(1)).toContainText(de.plan.cancel);
+
+  // Typed text asks before „Abbrechen“ closes.
+  await dialog.getByLabel(de.occasion.field.title).fill('Nicht gespeichert');
+  await dialog.getByRole('button', { name: de.plan.cancel }).click();
+  await expect(leaveDialog(page)).toBeVisible();
+  await leaveDialog(page).getByRole('button', { name: de.leave.discard }).click();
+  await expect(dialog).toBeHidden();
 });

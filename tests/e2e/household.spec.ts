@@ -2,7 +2,7 @@
 // All projects share one server: each project makes its own article with its name. No console check: an own article has no default, so `/default` answers 404 on purpose.
 import { expect, test } from '@playwright/test';
 import { de, fill } from '../../src/ui/i18n/de.ts';
-import { login, syncPantry } from './helpers.ts';
+import { discardChanges, leaveDialog, login, syncPantry } from './helpers.ts';
 
 const project = () => test.info().project.name;
 
@@ -82,4 +82,36 @@ test('"Lagerorte anlegen" adds both places and the card is gone', async ({ page 
     (await after.json()) as { settings: { locations: { id: string }[] } }
   ).settings.locations.map((place) => place.id);
   expect(ids).toEqual(expect.arrayContaining(['bad', 'haushaltsschrank']));
+});
+
+test('the household article editor asks before leaving with unsaved changes (Q6)', async ({
+  page,
+}) => {
+  await login(page);
+  await page
+    .goto('/haushaltsartikel')
+    .then(() => page.getByRole('link', { name: de.household.new }).click());
+  const cancel = page.getByRole('link', { name: de.editor.cancel, exact: true });
+  const field = page.getByLabel(de.foods.name);
+
+  // Without a change the editor lets go at once.
+  await cancel.click();
+  await expect(page).toHaveURL(new RegExp('/haushaltsartikel$'));
+  await expect(leaveDialog(page)).toBeHidden();
+
+  // With a change it asks; „Weiter bearbeiten“ keeps what was typed.
+  await page
+    .goto('/haushaltsartikel')
+    .then(() => page.getByRole('link', { name: de.household.new }).click());
+  await field.fill(`Getippt ${project()}`);
+  await cancel.click();
+  await expect(leaveDialog(page)).toBeVisible();
+  await leaveDialog(page).getByRole('button', { name: de.leave.keep }).click();
+  await expect(leaveDialog(page)).toBeHidden();
+  await expect(field).toHaveValue(`Getippt ${project()}`);
+
+  // „Verwerfen“ leaves.
+  await cancel.click();
+  await discardChanges(page);
+  await expect(page).toHaveURL(new RegExp('/haushaltsartikel$'));
 });

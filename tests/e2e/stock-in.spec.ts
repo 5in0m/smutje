@@ -3,7 +3,14 @@
 import { expect, test } from '@playwright/test';
 import { de, fill } from '../../src/ui/i18n/de.ts';
 import { login, syncPantry, syncRecipes, watchErrors } from './helpers.ts';
-import { codeFor, typeCode, withoutCamera } from './scan-helpers.ts';
+import {
+  codeFor,
+  offPreview,
+  stubOpenFoodFacts,
+  swBlocked,
+  typeCode,
+  withoutCamera,
+} from './scan-helpers.ts';
 
 const project = () => test.info().project.name;
 
@@ -60,6 +67,8 @@ test('an unknown code becomes a new product, and undo takes it back', async ({ p
   await row.getByRole('button', { name: `${de.import.foodChange}: ${code}` }).click();
   await page.getByRole('combobox', { name: `${de.import.foodChange}: ${code}` }).fill('Nudeln');
   await page.getByRole('option', { name: /^Nudeln$/ }).click();
+  // Q5: the line names its food before „Ändern“.
+  await expect(row.getByText('Nudeln', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: fill(de.stockIn.book, { n: 1 }) }).click();
 
   const toast = page.getByRole('status').filter({ hasText: fill(de.stockIn.booked, { n: 1 }) });
@@ -203,4 +212,84 @@ test('the barcode reader runs its WebAssembly from the own server under the CSP'
   expect(requests.filter((url) => !url.startsWith(origin) && !url.startsWith('data:'))).toEqual([]);
   // Without a session the start page asks /api/me and gets 401 on purpose (Falle Schritt 4).
   expect(errors.filter((message) => !message.includes('401'))).toEqual([]);
+});
+
+// V16: „Übernehmen“ in the Open Food Facts sheet fills a new line, by click and by finger tap; nothing is booked.
+test.describe('Open Food Facts übernehmen', () => {
+  // Without the service worker every request of the page reaches `page.route`, also in WebKit.
+  test.use({ serviceWorkers: 'block' });
+  for (const how of ['click', 'tap'] as const) {
+    test(`a new line takes the found fields (${how})`, async ({ page, hasTouch }) => {
+      test.skip(how === 'tap' && !hasTouch, 'tap only in the projects with touch');
+      const code = '4000000000006';
+      await withoutCamera(page);
+      await stubOpenFoodFacts(page, code);
+      await login(page);
+      // The device asks the server for the unknown code and gets 404 on purpose (Falle X3).
+      const errors = watchErrors(page, /\/api\/products\/by-code\/\d+$/);
+      await syncRecipes(page);
+      await syncPantry(page);
+
+      await page.goto('/vorrat/einlagern');
+      await typeCode(page, code);
+      const row = page.getByRole('listitem').filter({ hasText: de.stockIn.newProduct });
+      await expect(row).toContainText(code);
+      // Without a food the line offers „Neues Lebensmittel“; with one it offers only „Ändern“ (FoodAssign).
+      const newFood = row.getByRole('button', { name: `${de.foods.new}: ${code}` });
+      await expect(newFood).toBeVisible();
+      await row.getByRole('button', { name: de.products.lookup }).click();
+      const apply = row.getByRole('button', { name: de.products.lookupApply });
+      await expect(apply).toBeVisible();
+      await apply[how]();
+
+      await expect(apply).toHaveCount(0);
+      await expect(row.getByLabel(de.stockIn.newProductName)).toHaveValue(offPreview.name);
+      await expect(row.getByLabel(de.stockIn.newFill)).toHaveValue('750');
+      await expect(row.getByLabel(de.stockIn.newFillUnit)).toHaveValue('g');
+      await expect(
+        row.getByRole('button', { name: `${de.foods.new}: ${offPreview.name}` }),
+      ).toHaveCount(0);
+      await expect(
+        row.getByRole('button', { name: `${de.import.foodChange}: ${offPreview.name}` }),
+      ).toBeVisible();
+      expect(errors.filter((error) => !swBlocked.test(error))).toEqual([]);
+    });
+  }
+});
+
+// Q5: „Zu vorhandenem Produkt“ turns a new line into a line of the product, by click and by finger tap; nothing is booked.
+test.describe('Zu vorhandenem Produkt', () => {
+  for (const how of ['click', 'tap'] as const) {
+    test(`a new line takes the chosen product (${how})`, async ({ page, hasTouch }) => {
+      test.skip(how === 'tap' && !hasTouch, 'tap only in the projects with touch');
+      const name = `Testreis-${project()}-${how}`;
+      const known = codeFor(how === 'click' ? 11 : 12);
+      const unknown = codeFor(how === 'click' ? 13 : 14);
+      await withoutCamera(page);
+      await login(page);
+      const errors = watchErrors(page, /\/api\/products\/by-code\/\d+$/);
+      const created = await page.request.post('/api/products', {
+        data: { product: { name, eans: [known], pack: { amount: 250, unit: 'g' } }, cents: 149 },
+      });
+      expect(created.status()).toBe(201);
+      await syncRecipes(page);
+      await syncPantry(page);
+
+      await page.goto('/vorrat/einlagern');
+      await typeCode(page, unknown);
+      const row = page.getByRole('listitem').filter({ hasText: de.stockIn.newProduct });
+      await expect(row).toContainText(unknown);
+      await row.getByRole('button', { name: de.basket.toExisting }).click();
+      await row.getByLabel(de.basket.toExisting).fill(name);
+      const pick = row.getByRole('button', { name, exact: true });
+      await expect(pick).toBeVisible();
+      await pick[how]();
+
+      const line = page.getByRole('listitem').filter({ hasText: name });
+      await expect(line).toContainText(`+ ${unknown}`);
+      await expect(line).toContainText('250 g');
+      await expect(page.getByText(de.stockIn.newProduct)).toHaveCount(0);
+      expect(errors).toEqual([]);
+    });
+  }
 });

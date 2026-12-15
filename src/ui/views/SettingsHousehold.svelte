@@ -27,6 +27,7 @@
   import {
     fromHouseholdForm,
     householdFindingTexts,
+    householdNumberErrors,
     currencyOptions,
     timeZoneOptions,
     markSettingsNews,
@@ -35,6 +36,7 @@
     resetWeights,
     toHouseholdForm,
     weekdayNames,
+    weightFieldErrors,
     type HouseholdForm,
   } from '../settings-household.ts';
 
@@ -86,7 +88,11 @@
     busy = true;
     saved = false;
     errors = [];
-    fieldErrors = {};
+    fieldErrors = householdNumberErrors(form);
+    if (Object.keys(fieldErrors).length > 0) {
+      busy = false;
+      return;
+    }
     const settings = fromHouseholdForm(form);
     const result = await sendJson(
       'PUT',
@@ -106,7 +112,10 @@
     const invalid = invalidResponse.safeParse(result.body);
     if (result.status === 422 && invalid.success) {
       errors = householdFindingTexts(invalid.data.findings, loaded);
-      fieldErrors = mealFieldErrors(invalid.data.findings);
+      fieldErrors = {
+        ...mealFieldErrors(invalid.data.findings),
+        ...weightFieldErrors(invalid.data.findings),
+      };
     } else if (result.status === 409 && conflictResponse.safeParse(result.body).success) {
       conflict = true;
     } else {
@@ -194,6 +203,10 @@
   </fieldset>
 {/snippet}
 
+{#snippet numberError(path: string)}
+  {#if fieldErrors[path]}<span class="error" role="alert">{fieldErrors[path]}</span>{/if}
+{/snippet}
+
 <section aria-labelledby="household-title" class="page">
   <h2 id="household-title">{de.settings.household}</h2>
 
@@ -207,28 +220,35 @@
       <label>
         {de.settings.persons}
         <input
-          type="number"
-          min="1"
-          max="20"
-          step="1"
+          type="text"
+          inputmode="numeric"
           bind:value={form.householdPersons}
+          aria-invalid={fieldErrors['householdPersons'] ? 'true' : undefined}
           {disabled}
         />
+        {@render numberError('householdPersons')}
       </label>
       <label>
         {de.settings.linearUpTo}
-        <input type="number" min="1" max="20" step="1" bind:value={form.linearUpTo} {disabled} />
+        <input
+          type="text"
+          inputmode="numeric"
+          bind:value={form.linearUpTo}
+          aria-invalid={fieldErrors['scaling.linearUpTo'] ? 'true' : undefined}
+          {disabled}
+        />
+        {@render numberError('scaling.linearUpTo')}
       </label>
       <label>
         {de.settings.extraPersonFactor}
         <input
-          type="number"
-          min="0.1"
-          max="1"
-          step="0.05"
+          type="text"
+          inputmode="decimal"
           bind:value={form.extraPersonFactor}
+          aria-invalid={fieldErrors['scaling.extraPersonFactor'] ? 'true' : undefined}
           {disabled}
         />
+        {@render numberError('scaling.extraPersonFactor')}
       </label>
       <label>
         {de.settings.weekStart}
@@ -239,32 +259,46 @@
         </select>
       </label>
       <label>
+        {de.settings.weekView}
+        <select bind:value={form.weekView} {disabled}>
+          <option value="today">{de.settings.weekViewToday}</option>
+          <option value="weekStart">{de.settings.weekViewStart}</option>
+        </select>
+      </label>
+      <label>
         {de.settings.soonDays}
-        <input type="number" min="0" max="30" step="1" bind:value={form.soonDays} {disabled} />
+        <input
+          type="text"
+          inputmode="numeric"
+          bind:value={form.soonDays}
+          aria-invalid={fieldErrors['soonDays'] ? 'true' : undefined}
+          {disabled}
+        />
+        {@render numberError('soonDays')}
       </label>
       <label>
         {de.settings.leftoverDays}
         <input
-          type="number"
-          min="1"
-          max="14"
-          step="1"
+          type="text"
+          inputmode="numeric"
           name="leftover-days"
           bind:value={form.leftoverDays}
+          aria-invalid={fieldErrors['leftoverDays'] ? 'true' : undefined}
           {disabled}
         />
+        {@render numberError('leftoverDays')}
       </label>
       <label>
         {de.settings.frozenDays}
         <input
-          type="number"
-          min="1"
-          max="365"
-          step="1"
+          type="text"
+          inputmode="numeric"
           name="frozen-days"
           bind:value={form.frozenDays}
+          aria-invalid={fieldErrors['frozenDays'] ? 'true' : undefined}
           {disabled}
         />
+        {@render numberError('frozenDays')}
       </label>
       <label>
         {de.settings.currency}
@@ -292,14 +326,14 @@
       <label>
         {de.settings.unknownRecipeMinutes}
         <input
-          type="number"
-          min="5"
-          max="600"
-          step="5"
+          type="text"
+          inputmode="numeric"
           name="unknown-recipe-minutes"
           bind:value={form.unknownRecipeMinutes}
+          aria-invalid={fieldErrors['unknownRecipeMinutes'] ? 'true' : undefined}
           {disabled}
         />
+        {@render numberError('unknownRecipeMinutes')}
       </label>
 
       <label>
@@ -330,14 +364,14 @@
         <label>
           {de.settings.tripMinutes}
           <input
-            type="number"
-            min="5"
-            max="600"
-            step="5"
+            type="text"
+            inputmode="numeric"
             name="trip-minutes"
             bind:value={form.tripMinutes}
+            aria-invalid={fieldErrors['tripDefaults.minutes'] ? 'true' : undefined}
             {disabled}
           />
+          {@render numberError('tripDefaults.minutes')}
         </label>
       </fieldset>
 
@@ -345,13 +379,15 @@
         bind:region={form.region}
         bind:rows={form.occasionTypes}
         {disabled}
+        errors={fieldErrors}
         canAdd={isAdmin}
       />
       <SettingsMeals meals={form.meals} {disabled} canAdd={isAdmin} errors={fieldErrors} />
-      <SettingsHealth bind:health={form.health} {disabled} />
+      <SettingsHealth bind:health={form.health} {disabled} errors={fieldErrors} />
       <SettingsWeights
         bind:weights={form.planWeights}
         {disabled}
+        errors={fieldErrors}
         onReset={() => {
           if (form !== undefined) resetWeights(form);
         }}

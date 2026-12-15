@@ -26,8 +26,9 @@
   import { readPantrySnapshot } from '../offline/pantry-local.ts';
   import { readRecipeSnapshot } from '../offline/recipes-local.ts';
   import { packStateOf } from '../pantry-packs.ts';
-  import { showsBestBefore } from '../pantry-form.ts';
-  import { scanMessage } from '../stock-in-form.ts';
+  import { QUICK_DATES, quickDate, showsBestBefore } from '../pantry-form.ts';
+  import { today } from '../clock.ts';
+  import { fillProblems, scanMessage } from '../stock-in-form.ts';
   import { readDone, requestOf, rowsOf, writeDone, type StocktakeRow } from '../stocktake-form.ts';
 
   let { notify, store, offline }: { notify: Notify; store: LocalStore; offline: boolean } =
@@ -57,6 +58,11 @@
   let preview = $state<StocktakePreview | undefined>(undefined);
   let message = $state<string | undefined>(undefined);
   let busy = $state(false);
+  /** Ids of rows whose typed amount is no number above 0; shown at the field, blocks „Fertig“ (Q3). */
+  let invalidRows = $state<string[]>([]);
+  /** The same for „Inhalt“ of lines with a new product. */
+  let fillTexts = $state<Record<string, string>>({});
+  let fillErrors = $state<Record<string, string>>({});
   let asking: string[] = [];
 
   const currentName = $derived(locations.find((l) => l.id === current)?.name ?? '');
@@ -120,12 +126,16 @@
 
   async function finish(): Promise<void> {
     if (current === undefined) return;
+    const { request, invalid } = requestOf(current, rows, added, foods);
+    invalidRows = invalid;
+    fillErrors = fillProblems(added, fillTexts);
+    if (invalid.length > 0 || Object.keys(fillErrors).length > 0) return;
     busy = true;
     message = undefined;
     const result = await sendJson(
       'POST',
       '/api/pantry/stocktake/preview',
-      requestOf(current, rows, added, foods),
+      request,
       stocktakePreviewResponse,
     );
     busy = false;
@@ -139,7 +149,7 @@
     const result = await sendJson(
       'POST',
       '/api/pantry/stocktake',
-      requestOf(current, rows, added, foods),
+      requestOf(current, rows, added, foods).request,
       stocktakeResponse,
     );
     busy = false;
@@ -159,7 +169,7 @@
   <h2 id="stocktake-title">{de.stocktake.title}</h2>
 
   {#if offline}
-    <p class="message" role="alert">{de.stocktake.needOnline}</p>
+    <p class="message" role="status">{de.pantry.needOnline}</p>
   {:else if !loaded}
     <p class="muted">…</p>
   {:else if failed}
@@ -209,6 +219,11 @@
         {foods}
         onList={new Set()}
         lookup={{ enabled: offEnabled, offline }}
+        {fillErrors}
+        onFillText={(id: string, text: string) => {
+          fillTexts[id] = text;
+          fillErrors = Object.fromEntries(Object.entries(fillErrors).filter(([key]) => key !== id));
+        }}
         onChange={(id: string, update: (line: BasketLine) => BasketLine) => {
           const draft = { basketId: clock.newId(), origin: 'stock-in' as const, lines: added };
           added = updateLine(draft, id, update).lines;
@@ -257,11 +272,21 @@
                   inputmode="decimal"
                   autocomplete="off"
                   value={row.amount}
+                  aria-invalid={invalidRows.includes(row.item.id) ? 'true' : undefined}
+                  aria-describedby={invalidRows.includes(row.item.id)
+                    ? `amount-error-${row.item.id}`
+                    : undefined}
                   oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
                     rows[i] = { ...row, amount: event.currentTarget.value };
+                    invalidRows = invalidRows.filter((id) => id !== row.item.id);
                   }}
                 />
               </label>
+              {#if invalidRows.includes(row.item.id)}
+                <p class="error" id="amount-error-{row.item.id}" role="alert">
+                  {de.findings.amount}
+                </p>
+              {/if}
             {/if}
             {#if showsBestBefore(row.item.foodId, foods)}
               <label>
@@ -275,6 +300,18 @@
                   }}
                 />
               </label>
+              <div class="quick">
+                {#each QUICK_DATES as quick (quick.label)}
+                  <button
+                    use:tip={de.tips.pantry.quickDate}
+                    class="secondary"
+                    type="button"
+                    onclick={() => {
+                      rows[i] = { ...row, bestBefore: quickDate(today(), quick) };
+                    }}>{quick.label}</button
+                  >
+                {/each}
+              </div>
             {/if}
           </li>
         {/each}
@@ -344,6 +381,14 @@
     display: flex;
     flex-direction: column;
     gap: 1rem;
+  }
+  .quick {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .quick button {
+    width: auto;
   }
   ul {
     list-style: none;

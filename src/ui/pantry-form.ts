@@ -1,4 +1,5 @@
 // Pantry list and editor: search, expiry label, amount, quick dates, form fields and findings (ARCHITECTURE.md §8, ADR-011, ADR-012).
+import { parseDecimal } from '../domain/model/decimal.ts';
 import { daysUntil, expiryState } from '../domain/model/pantry.ts';
 import { isHousehold } from '../domain/foods/household.ts';
 import type { Food, PantryItem } from '../domain/model/schema.ts';
@@ -69,6 +70,23 @@ export function addMonths(date: string, months: number): string {
   return isoOf(new Date(Date.UTC(year, month, Math.min(start.getUTCDate(), last))));
 }
 
+/** The quick buttons of „Haltbar bis“ (A12): the same three everywhere. */
+export const QUICK_DATES: readonly { label: string; days?: number; months?: number }[] = [
+  { label: de.scan.plus3d, days: 3 },
+  { label: de.scan.plus1w, days: 7 },
+  { label: de.scan.plus1m, months: 1 },
+];
+
+/** The date a quick button sets, counted from `today`. */
+export function quickDate(
+  today: string,
+  quick: { days?: number | undefined; months?: number | undefined },
+): string {
+  return quick.months !== undefined
+    ? addMonths(today, quick.months)
+    : addDays(today, quick.days ?? 0);
+}
+
 export interface PantryForm {
   name: string;
   /** The name of the chosen food, as typed; empty: none. */
@@ -124,8 +142,11 @@ export function fromPantryForm(form: PantryForm, foods: readonly Food[]): Pantry
   };
   const amount = form.amount.trim();
   if (amount !== '') {
-    const value = Number(amount.replace(',', '.'));
-    draft['amount'] = Number.isFinite(value) ? value : amount;
+    const value = parseDecimal(amount);
+    if (value === undefined || value <= 0) {
+      return { ok: false, findings: [{ level: 'error', path: 'amount', code: 'amount' }] };
+    }
+    draft['amount'] = value;
   }
   if (food !== undefined) draft['foodId'] = food.id;
   if (form.unit !== '') draft['unit'] = form.unit;

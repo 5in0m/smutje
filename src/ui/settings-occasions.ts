@@ -1,6 +1,7 @@
 // Rows of the section „Anlässe“ and the federal state on the household page: lists as comma-separated text, new kinds get an id from their name, the required kinds cannot be removed (T3, ADR-024).
 import { REQUIRED_OCCASION_TYPES } from '../domain/model/occasion-types.ts';
 import { REGIONS, type OccasionType, type Region } from '../domain/model/schema.ts';
+import { parseDecimal } from '../domain/model/decimal.ts';
 import { slugFromName } from '../domain/model/slug.ts';
 import { de } from './i18n/de.ts';
 
@@ -9,7 +10,8 @@ export interface OccasionTypeRow {
   id: string;
   name: string;
   tags: string;
-  leadDays: number;
+  /** As typed (P54); read with `parseDecimal` when saving. */
+  leadDays: string;
   match: string;
 }
 
@@ -29,7 +31,7 @@ export function toOccasionRows(types: readonly OccasionType[]): OccasionTypeRow[
     id: type.id,
     name: type.name,
     tags: type.tags.join(', '),
-    leadDays: type.leadDays,
+    leadDays: String(type.leadDays),
     match: type.match.join(', '),
   }));
 }
@@ -57,7 +59,7 @@ export function fromOccasionRows(rows: readonly OccasionTypeRow[]): OccasionType
       id,
       name,
       tags: splitList(row.tags),
-      leadDays: row.leadDays,
+      leadDays: parseDecimal(row.leadDays) ?? 0,
       match: splitList(row.match),
     };
   });
@@ -67,6 +69,6 @@ export const emptyOccasionRow = (): OccasionTypeRow => ({
   id: '',
   name: '',
   tags: '',
-  leadDays: 0,
+  leadDays: '0',
   match: '',
 });

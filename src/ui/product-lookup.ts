@@ -1,5 +1,6 @@
 // The sheet after a lookup at Open Food Facts: which fields it offers as ticks, what „Übernehmen“ sends, which text
 // an error shows; only fields that differ from the product are offered (ADR-027).
+import { parseDecimal } from '../domain/model/decimal.ts';
 import type { ApplyLookupRequest, LookupPreview } from '../domain/contract/products.ts';
 import type { Pack, Product } from '../domain/model/schema.ts';
 import { de } from './i18n/de.ts';
@@ -80,7 +81,10 @@ export type LookupPick = { name?: string; pack?: Pack; foodId?: string };
 export function pickedFields(preview: LookupPreview, ticked: ReadonlySet<LookupField>): LookupPick {
   const pick: LookupPick = {};
   if (ticked.has('name') && preview.name !== undefined) pick.name = preview.name;
-  if (ticked.has('pack') && preview.pack !== undefined) pick.pack = preview.pack;
+  // A copy: the preview may be Svelte state (a proxy), which IndexedDB cannot store (V16).
+  if (ticked.has('pack') && preview.pack !== undefined) {
+    pick.pack = { amount: preview.pack.amount, unit: preview.pack.unit };
+  }
   if (ticked.has('foodId') && preview.foodId !== null) pick.foodId = preview.foodId;
   return pick;
 }
@@ -90,9 +94,9 @@ export function currentOfForm(
   form: ProductForm,
   foods: readonly { id: string; name: string }[],
 ): LookupPick & { name: string } {
-  const amount = Number(form.packAmount.trim().replace(',', '.'));
+  const amount = parseDecimal(form.packAmount);
   const pack: Pack | undefined =
-    form.packAmount.trim() !== '' && Number.isFinite(amount) && amount > 0 && form.packUnit !== ''
+    amount !== undefined && amount > 0 && form.packUnit !== ''
       ? { amount, unit: form.packUnit }
       : undefined;
   const food = foods.find((f) => f.name === form.food.trim());

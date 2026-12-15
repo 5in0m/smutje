@@ -1,4 +1,5 @@
 // Form of the measures of a food: „1 ml wiegt … g“ and „1 Stück / Zehe / Bund / Scheibe wiegt … g“; reads and writes `measures` (P38, step K7, ADR-057).
+import { parseDecimal } from '../domain/model/decimal.ts';
 import { measuresOf } from '../domain/foods/measures.ts';
 import {
   foodMeasuresSchema,
@@ -43,8 +44,8 @@ export function formToMeasures(
   for (const field of FIELDS) {
     const typed = form[field].trim();
     if (typed === '') continue;
-    const value = Number(typed.replace(',', '.'));
-    if (!Number.isFinite(value)) return { ok: false, field };
+    const value = parseDecimal(typed);
+    if (value === undefined) return { ok: false, field };
     numbers[field] = value;
   }
   const gPerUnit: Partial<Record<MeasureCountUnit, number>> = {};

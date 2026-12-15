@@ -10,7 +10,7 @@
   import { today } from '../clock.ts';
   import { de } from '../i18n/de.ts';
   import { productsMatching, toExisting, withNewName } from '../offline/basket-local.ts';
-  import { addDays, addMonths, showsBestBefore } from '../pantry-form.ts';
+  import { QUICK_DATES, quickDate, showsBestBefore } from '../pantry-form.ts';
   import LinePhoto from './LinePhoto.svelte';
   import FoodAssign from './FoodAssign.svelte';
   import ProductLookup from './ProductLookup.svelte';
@@ -43,6 +43,8 @@
     onPhoto,
     onPhotoRemove,
     lookup,
+    fillErrors = {},
+    onFillText,
   }: {
     lines: readonly BasketLine[];
     locations: Settings['locations'];
@@ -60,6 +62,10 @@
     onPhotoRemove?: (eventId: string) => void;
     /** Open Food Facts for lines with a new product and a code: the household's switch and the connection (V13, ADR-056). */
     lookup?: { enabled: boolean; offline: boolean } | undefined;
+    /** Text at the „Inhalt“ field by event id, for a typed amount that does not read (Q3). */
+    fillErrors?: Readonly<Record<string, string>>;
+    /** Tells the form what is typed in „Inhalt“, so it can check before sending. */
+    onFillText?: (eventId: string, text: string) => void;
   } = $props();
 
   /** The new-product line whose picker „Zu vorhandenem Produkt“ is open, and its search. */
@@ -71,11 +77,6 @@
   const FILL_UNITS: readonly UnitCode[] = ['g', 'kg', 'ml', 'l', 'stueck'];
 
   const day = today();
-  const quick = [
-    [de.scan.plus3d, addDays(day, 3)],
-    [de.scan.plus1w, addDays(day, 7)],
-    [de.scan.plus1m, addMonths(day, 1)],
-  ] as const;
 </script>
 
 <ul class="rows">
@@ -123,9 +124,14 @@
               name="new-fill"
               inputmode="decimal"
               autocomplete="off"
+              aria-invalid={fillErrors[line.eventId] === undefined ? undefined : 'true'}
+              aria-describedby={fillErrors[line.eventId] === undefined
+                ? undefined
+                : `fill-error-${line.eventId}`}
               oninput={(event: Event & { currentTarget: HTMLInputElement }) => {
                 const value = event.currentTarget.value;
                 fillTexts[line.eventId] = value;
+                onFillText?.(line.eventId, value);
                 onChange(line.eventId, (l) =>
                   withNewFill(l, value, fillUnits[line.eventId] ?? 'g'),
                 );
@@ -150,6 +156,14 @@
             </select>
           </label>
         </div>
+        {#if fillErrors[line.eventId] !== undefined}
+          <p class="error" id="fill-error-{line.eventId}" role="alert">
+            {fillErrors[line.eventId]}
+          </p>
+        {/if}
+        {#if line.foodId !== undefined}
+          <p class="food">{foods.find((food) => food.id === line.foodId)?.name ?? line.foodId}</p>
+        {/if}
         <FoodAssign
           text={line.newProduct.name ?? line.name}
           foodId={line.foodId ?? null}
@@ -179,6 +193,7 @@
               onPick: (pick: LookupPick) => {
                 if (pick.pack !== undefined) {
                   fillTexts[line.eventId] = String(pick.pack.amount).replace('.', ',');
+                  onFillText?.(line.eventId, fillTexts[line.eventId] ?? '');
                   const unit = FILL_UNITS.find((u) => u === pick.pack?.unit);
                   if (unit !== undefined) fillUnits[line.eventId] = unit;
                 }
@@ -307,14 +322,14 @@
       {/if}
 
       <div class="quick">
-        {#each dated ? quick : [] as [label, date] (label)}
+        {#each dated ? QUICK_DATES : [] as quick (quick.label)}
           <button
-            use:tip={de.tips.basket.bestBefore}
+            use:tip={de.tips.pantry.quickDate}
             class="secondary"
             type="button"
             onclick={() => {
-              onChange(line.eventId, (l) => withBestBefore(l, date));
-            }}>{label}</button
+              onChange(line.eventId, (l) => withBestBefore(l, quickDate(day, quick)));
+            }}>{quick.label}</button
           >
         {/each}
         <button
@@ -348,6 +363,7 @@
     border-radius: 0.5rem;
   }
   .name,
+  .food,
   .hint,
   .on-list {
     margin: 0;

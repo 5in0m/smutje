@@ -8,6 +8,7 @@ import {
   leftChoice,
   unitChoices,
 } from './consume-form.ts';
+import { de } from './i18n/de.ts';
 import { pantryAmount } from './pantry-form.ts';
 
 const item = (extra: Partial<PantryItem>): PantryItem => ({
@@ -58,9 +59,9 @@ describe('texts', () => {
       'Mehr als im Vorrat.',
     );
     expect(consumeProblem({ error: 'invalid', findings: [{ code: 'unit-family' }] })).toBe(
-      'Bitte eine Menge eingeben.',
+      de.findings.amount,
     );
-    expect(consumeProblem(undefined)).toBe('Bitte eine Menge eingeben.');
+    expect(consumeProblem(undefined)).toBe(de.findings.amount);
   });
 
   it('counts a leftover in portions', () => {

@@ -1,5 +1,6 @@
 // The pantry editor in packs: „Flaschen“ with −/+ and „Angebrochen, Rest“ instead of amount and unit, written back as
 // one total amount in the unit of the item (ADR-048).
+import { parseDecimal } from '../domain/model/decimal.ts';
 import { formatAmount } from '../domain/ingredients/format-line.ts';
 import { packUnitOf, stockView } from '../domain/model/package.ts';
 import type { Pack, Product } from '../domain/model/schema.ts';
@@ -34,8 +35,8 @@ export function packStateOf(
         : { kind: 'fill', unit: product.pack.unit, fill: product.pack };
     return { mode, packs: 0, open: '' };
   }
-  const value = Number(text.replace(',', '.'));
-  if (!Number.isFinite(value) || unit === '') return undefined;
+  const value = parseDecimal(text);
+  if (value === undefined || unit === '') return undefined;
   const view = stockView({ amount: value, unit }, product);
   if (view === undefined) return undefined;
   if (view.kind === 'count') {
@@ -53,8 +54,8 @@ export function packStateOf(
 export function openOf(state: PackState): number | undefined {
   const text = state.open.trim();
   if (text === '') return 0;
-  const value = Number(text.replace(',', '.'));
-  if (!Number.isFinite(value) || value < 0 || state.mode.kind !== 'fill') return undefined;
+  const value = parseDecimal(text);
+  if (value === undefined || state.mode.kind !== 'fill') return undefined;
   const size = convert(state.mode.fill.amount, state.mode.fill.unit, state.mode.unit);
   return size === undefined || value >= size ? undefined : value;
 }

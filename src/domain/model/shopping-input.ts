@@ -1,4 +1,5 @@
 // Splits what is typed into „Was fehlt?“ into name and amount: amount in front or at the end, the name stays as typed (E16); the amount field of a line (E17).
+import { DECIMAL_PATTERN, parseDecimal } from './decimal.ts';
 import { readAmounts, readUnit } from '../ingredients/parse-line.ts';
 import type { UnitCode } from './units.ts';
 
@@ -10,7 +11,7 @@ export interface ShoppingInput {
 
 const MAX_AMOUNT = 100000;
 
-const AMOUNT_AT_END = /^(.+?)\s+(\d+(?:[.,]\d+)?)\s*(\p{L}+\.?)?$/u;
+const AMOUNT_AT_END = new RegExp(`^(.+?)\\s+(${DECIMAL_PATTERN})\\s*(\\p{L}+\\.?)?$`, 'u');
 
 const isUsable = (amount: number): boolean => amount > 0 && amount <= MAX_AMOUNT;
 
@@ -33,8 +34,8 @@ function amountInFront(text: string): ShoppingInput | undefined {
 function amountAtEnd(text: string): ShoppingInput | undefined {
   const match = AMOUNT_AT_END.exec(text);
   if (match?.[1] === undefined || match[2] === undefined) return undefined;
-  const amount = Number(match[2].replace(',', '.'));
-  if (!isUsable(amount)) return undefined;
+  const amount = parseDecimal(match[2]);
+  if (amount === undefined || !isUsable(amount)) return undefined;
   const name = match[1].trim();
   if (match[3] === undefined) return { name, amount };
   const { unit, rest } = readUnit(match[3]);

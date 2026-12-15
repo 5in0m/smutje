@@ -84,6 +84,26 @@ test('admin changes the household; it stays after reloading', async ({ page }) =
   expect(errors).toEqual([]);
 });
 
+test('an empty number is named at its field and nothing is sent (Q10)', async ({ page }) => {
+  await login(page);
+  await openSettings(page);
+  await settingsCard(page, de.settings.household).click();
+  let sent = 0;
+  await page.route('**/api/settings/household', (route) => {
+    if (route.request().method() === 'PUT') sent += 1;
+    return route.continue();
+  });
+  const soon = page.getByLabel(de.settings.soonDays);
+  await soon.fill('');
+  const weight = page.getByLabel(de.settings.weight.tooSoon);
+  await weight.fill('viel');
+  await page.getByRole('button', { name: de.settings.save }).click();
+  await expect(soon).toHaveAttribute('aria-invalid', 'true');
+  await expect(weight).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByRole('alert').filter({ hasText: de.findings.number })).toHaveCount(2);
+  expect(sent).toBe(0);
+});
+
 test('a place in use cannot be removed', async ({ page }) => {
   test.skip(test.info().project.name !== 'chrome', 'chrome only: one writer on the shared server');
   await login(page);

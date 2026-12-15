@@ -1,4 +1,5 @@
-// Addresses of the interface over the History API; catches clicks on own links (ARCHITECTURE.md §8).
+// Addresses of the interface over the History API; catches clicks on own links and asks the open form before leaving (ARCHITECTURE.md §8, ADR-070).
+import { hasLeaveGuard, mayLeave, setLeaveGuard } from './leave-guard.ts';
 
 export type Route =
   | { name: 'today' }
@@ -339,20 +340,84 @@ export const cookRecipePath = (id: string, scale: Scale): string =>
 export const recipePath = (id: string, scale: Scale): string =>
   withScale(`/rezepte/${encodeURIComponent(id)}`, scale);
 
+/** What the navigator needs from the browser; a fake in tests. */
+export type HistoryPort = {
+  /** The address shown now: path and query. */
+  here: () => string;
+  push: (path: string) => void;
+  scrollTop: () => void;
+  show: () => void;
+};
+
+/**
+ * Changes the page only when the open form lets go (ADR-070). After back/forward the address
+ * has already changed; when the form keeps it, the last shown address is pushed back.
+ */
+export function createNavigator(
+  port: HistoryPort,
+  guard: { mayLeave: () => Promise<boolean>; release: () => void },
+): { navigate: (path: string) => Promise<void>; popped: () => Promise<void> } {
+  let shown = port.here();
+  const show = (): void => {
+    port.show();
+    shown = port.here();
+  };
+  return {
+    navigate: async (path) => {
+      if (!(await guard.mayLeave())) return;
+      guard.release();
+      if (path !== port.here()) port.push(path);
+      port.scrollTop();
+      show();
+    },
+    popped: async () => {
+      if (port.here() === shown) return;
+      if (!(await guard.mayLeave())) {
+        port.push(shown);
+        return;
+      }
+      guard.release();
+      show();
+    },
+  };
+}
+
 /** Follows `pushState` and back/forward; returns a function that stops listening. */
 export function startRouter(onRoute: (route: Route) => void): {
   navigate: (path: string) => void;
   stop: () => void;
 } {
-  const show = (): void => {
-    onRoute(matchRoute(window.location.pathname, window.location.search));
-  };
+  const here = (): string => window.location.pathname + window.location.search;
+  const navigator = createNavigator(
+    {
+      here,
+      push: (path) => {
+        window.history.pushState(null, '', path);
+      },
+      scrollTop: () => {
+        window.scrollTo(0, 0);
+      },
+      show: () => {
+        onRoute(matchRoute(window.location.pathname, window.location.search));
+      },
+    },
+    {
+      mayLeave,
+      release: () => {
+        setLeaveGuard(undefined);
+      },
+    },
+  );
   /** `path` may carry a query (`/plan?tag=…`). */
   const navigate = (path: string): void => {
-    const here = window.location.pathname + window.location.search;
-    if (path !== here) window.history.pushState(null, '', path);
-    window.scrollTo(0, 0);
-    show();
+    void navigator.navigate(path);
+  };
+  const onPop = (): void => {
+    void navigator.popped();
+  };
+  /** The browser asks with its own words; the text cannot be changed. */
+  const onUnload = (event: BeforeUnloadEvent): void => {
+    if (hasLeaveGuard()) event.preventDefault();
   };
   const onClick = (event: MouseEvent): void => {
     if (event.defaultPrevented || event.button !== 0) return;
@@ -365,13 +430,15 @@ export function startRouter(onRoute: (route: Route) => void): {
     event.preventDefault();
     navigate(url.pathname + url.search);
   };
-  window.addEventListener('popstate', show);
+  window.addEventListener('popstate', onPop);
+  window.addEventListener('beforeunload', onUnload);
   document.addEventListener('click', onClick);
-  show();
+  onRoute(matchRoute(window.location.pathname, window.location.search));
   return {
     navigate,
     stop: () => {
-      window.removeEventListener('popstate', show);
+      window.removeEventListener('popstate', onPop);
+      window.removeEventListener('beforeunload', onUnload);
       document.removeEventListener('click', onClick);
     },
   };

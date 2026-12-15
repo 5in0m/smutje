@@ -99,6 +99,30 @@ export function settingsCard(page: Page, title: string): Locator {
   return page.getByRole('link').filter({ has: page.getByText(title, { exact: true }) });
 }
 
+/** The question „Änderungen verwerfen?“ before unsaved changes are lost (ADR-070). */
+export function leaveDialog(page: Page): Locator {
+  return page.getByRole('dialog', { name: de.leave.title });
+}
+
+/** Answers „Verwerfen“ when a form with unsaved changes asks before leaving (ADR-070). */
+export async function discardChanges(page: Page): Promise<void> {
+  const dialog = leaveDialog(page);
+  await dialog.getByRole('button', { name: de.leave.discard }).click();
+  await expect(dialog).toBeHidden();
+}
+
+/** The question „… löschen?“ before something is deleted (Q9). */
+export function deleteDialog(page: Page): Locator {
+  return page.getByRole('dialog', { name: /löschen\?$/ });
+}
+
+/** Answers the delete question with its confirm button (Q9). */
+export async function confirmDelete(page: Page, label: string): Promise<void> {
+  const dialog = deleteDialog(page);
+  await dialog.getByRole('button', { name: label, exact: true }).click();
+  await expect(dialog).toBeHidden();
+}
+
 /** Creates a recipe over the API with the session of `page`; returns its id. */
 export async function createRecipe(
   page: Page,

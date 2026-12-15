@@ -90,6 +90,21 @@ describe('pickedFields', () => {
       name: 'Hartweizen-Spaghetti',
     });
   });
+
+  it('hands on plain data, even from a proxied preview (V16)', () => {
+    // The sheet keeps the preview in Svelte state, which wraps it in proxies. The basket stores the pick in IndexedDB,
+    // and a proxy there fails with DataCloneError; the line then stayed empty.
+    const proxied = new Proxy(
+      { ...preview, pack: new Proxy({ amount: 0.5, unit: 'kg' as const }, {}) },
+      {},
+    );
+    const pick = pickedFields(proxied, new Set(['name', 'pack', 'foodId']));
+    expect(structuredClone(pick)).toEqual({
+      name: 'Hartweizen-Spaghetti',
+      pack: { amount: 0.5, unit: 'kg' },
+      foodId: 'nudeln',
+    });
+  });
 });
 
 describe('new-product form (V13)', () => {

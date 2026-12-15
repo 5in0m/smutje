@@ -29,11 +29,12 @@ export function getSettings(store: DocumentStore): Settings {
 function householdPart(settings: Settings): HouseholdSettings {
   const { meals, weekStart, soonDays, locations, householdPersons, scaling, currency } = settings;
   const { openFoodFacts, leftoverDays, frozenDays, unknownRecipeMinutes } = settings;
-  const { planWeights, assistant } = settings;
+  const { planWeights, assistant, weekView } = settings;
   const { health, tripDefaults, timeZone, region, occasionTypes } = settings;
   return {
     meals,
     weekStart,
+    weekView,
     soonDays,
     locations,
     householdPersons,

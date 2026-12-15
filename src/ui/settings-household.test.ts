@@ -12,6 +12,8 @@ import {
   weekdayShortNames,
   fromHouseholdForm,
   householdFindingTexts,
+  householdNumberErrors,
+  weightFieldErrors,
   markSettingsNews,
   resetWeights,
   SHOWN_WEIGHTS,
@@ -29,6 +31,7 @@ const settings: HouseholdSettings = {
   scaling,
   currency: 'EUR',
   openFoodFacts: false,
+  weekView: 'today',
   leftoverDays: 3,
   frozenDays: 120,
   unknownRecipeMinutes: 45,
@@ -64,7 +67,7 @@ describe('household form', () => {
     });
     const old: HouseholdSettings = { ...settings };
     delete old.tripDefaults;
-    expect(toHouseholdForm(old)).toMatchObject({ tripTime: '10:00', tripMinutes: 60 });
+    expect(toHouseholdForm(old)).toMatchObject({ tripTime: '10:00', tripMinutes: '60' });
   });
 
   it('keeps the time zone trimmed, Europe/Berlin when an old server sends none (T2)', () => {
@@ -91,14 +94,23 @@ describe('household form', () => {
     );
     const old: HouseholdSettings = { ...settings };
     delete old.leftoverDays;
-    expect(toHouseholdForm(old).leftoverDays).toBe(3);
+    expect(toHouseholdForm(old).leftoverDays).toBe('3');
+  });
+
+  it('keeps the week view, today when an old server sends none', () => {
+    expect(
+      fromHouseholdForm(toHouseholdForm({ ...settings, weekView: 'weekStart' })).weekView,
+    ).toBe('weekStart');
+    const old: HouseholdSettings = { ...settings };
+    delete old.weekView;
+    expect(toHouseholdForm(old).weekView).toBe('today');
   });
 
   it('keeps the days a prepared dish lasts in the freezer, 120 when an old server sends none', () => {
     expect(fromHouseholdForm(toHouseholdForm({ ...settings, frozenDays: 90 })).frozenDays).toBe(90);
     const old: HouseholdSettings = { ...settings };
     delete old.frozenDays;
-    expect(toHouseholdForm(old).frozenDays).toBe(120);
+    expect(toHouseholdForm(old).frozenDays).toBe('120');
   });
 
   it('gives back what it was made from', () => {
@@ -156,15 +168,15 @@ describe('household form', () => {
   it('keeps the minutes for recipes without time, 45 when an old server sends none', () => {
     const old: HouseholdSettings = { ...settings };
     delete old.unknownRecipeMinutes;
-    expect(toHouseholdForm(old).unknownRecipeMinutes).toBe(45);
-    const form = { ...toHouseholdForm(settings), unknownRecipeMinutes: 30 };
+    expect(toHouseholdForm(old).unknownRecipeMinutes).toBe('45');
+    const form = { ...toHouseholdForm(settings), unknownRecipeMinutes: '30' };
     expect(fromHouseholdForm(form).unknownRecipeMinutes).toBe(30);
   });
 
   it('keeps the weights, resets them to the defaults, takes the defaults from an old server', () => {
     const old: HouseholdSettings = { ...settings };
     delete old.planWeights;
-    expect(toHouseholdForm(old).planWeights).toEqual(defaultPlanWeights);
+    expect(fromHouseholdForm(toHouseholdForm(old)).planWeights).toEqual(defaultPlanWeights);
     const form = toHouseholdForm({
       ...settings,
       planWeights: { ...defaultPlanWeights, tooSoon: 50 },
@@ -178,8 +190,62 @@ describe('household form', () => {
   });
 
   it('rounds the factor to steps of 0.05', () => {
-    const form = { ...toHouseholdForm(settings), extraPersonFactor: 0.8249999 };
+    const form = { ...toHouseholdForm(settings), extraPersonFactor: '0,8249999' };
     expect(fromHouseholdForm(form).scaling.extraPersonFactor).toBe(0.8);
+  });
+});
+
+describe('numbers as typed (Q10)', () => {
+  it('reads „1,5“, „1.5“ and „1.000“ the German way', () => {
+    const form = { ...toHouseholdForm(settings), extraPersonFactor: '0,5', frozenDays: '1.000' };
+    expect(fromHouseholdForm(form).scaling.extraPersonFactor).toBe(0.5);
+    expect(fromHouseholdForm({ ...form, extraPersonFactor: '0.5' }).scaling.extraPersonFactor).toBe(
+      0.5,
+    );
+    expect(fromHouseholdForm(form).frozenDays).toBe(1000);
+  });
+
+  it('shows stored decimals with a comma and gives no error for a valid form', () => {
+    const form = toHouseholdForm({
+      ...settings,
+      scaling: { linearUpTo: 2, extraPersonFactor: 0.8 },
+    });
+    expect(form.extraPersonFactor).toBe('0,8');
+    expect(householdNumberErrors(form)).toEqual({});
+  });
+
+  it('puts „Bitte eine Zahl eingeben.“ at every empty or invalid number, by path', () => {
+    const form = toHouseholdForm(settings);
+    form.soonDays = '';
+    form.planWeights.tooSoon = 'viel';
+    form.health.fishMax = ' ';
+    const row = form.occasionTypes[1];
+    if (row === undefined) throw new Error('no row');
+    row.leadDays = '-';
+    expect(householdNumberErrors(form)).toEqual({
+      soonDays: de.findings.number,
+      'planWeights.tooSoon': de.findings.number,
+      'health.fishMax': de.findings.number,
+      'occasionTypes.1.leadDays': de.findings.number,
+    });
+  });
+
+  it('puts the finding of a weight at its field and names other fields in the list', () => {
+    const findings = [
+      {
+        level: 'error' as const,
+        path: 'planWeights.tooSoon',
+        code: 'too_big',
+        params: { limit: 100 },
+      },
+      { level: 'error' as const, path: 'health.meatMax', code: 'too_big', params: { limit: 14 } },
+    ];
+    expect(weightFieldErrors(findings)).toEqual({
+      'planWeights.tooSoon': fill(de.findings.too_big, { limit: 100 }),
+    });
+    expect(householdFindingTexts(findings, settings)).toEqual([
+      `${de.settings.healthMeatMax}: ${fill(de.findings.too_big, { limit: 14 })}`,
+    ]);
   });
 });
 
@@ -214,7 +280,7 @@ describe('householdFindingTexts', () => {
       ),
     ).toEqual([
       fill(de.settings.inUse, { name: 'Tiefkühler', count: 2 }),
-      fill(de.findings.too_big, { limit: 30 }),
+      `${de.settings.soonDays}: ${fill(de.findings.too_big, { limit: 30 })}`,
     ]);
   });
 });

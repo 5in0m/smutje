@@ -9,6 +9,7 @@ import {
   entryTitle,
   fromPlanForm,
   personsText,
+  planFindings,
   toPlanForm,
   weekLabel,
   type PlanForm,
@@ -174,5 +175,31 @@ describe('labels', () => {
     expect(personsText(3)).toBe('3 Personen');
     expect(dayLabel('2026-11-16')).toBe('Montag, 16.11.');
     expect(weekLabel('2026-11-16', '2026-11-22')).toBe('16.–22. November 2026');
+  });
+});
+
+describe('planFindings', () => {
+  const finding = (path: string, code = 'too_small') => ({ level: 'error', path, code }) as const;
+
+  it('puts a finding on its field and the recipe and persons in their own words (Q8)', () => {
+    const texts = planFindings([
+      finding('minutes', 'too_big'),
+      finding('recipeId'),
+      finding('personIds.0'),
+    ]);
+    expect(texts.minutes).toBe(de.findings.too_big);
+    expect(texts.recipe).toBe(de.plan.unknownRecipe);
+    expect(texts.people).toBe(de.plan.unknownPerson);
+    expect(texts.general).toBeUndefined();
+  });
+
+  it('puts any other path in the general line and joins a repeated text once', () => {
+    expect(planFindings([finding('date'), finding('mealId')])).toEqual({
+      general: de.findings.other,
+    });
+    expect(planFindings([finding('time'), finding('time')])).toEqual({
+      time: de.findings.too_small,
+    });
+    expect(planFindings([])).toEqual({});
   });
 });

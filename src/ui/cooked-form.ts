@@ -1,4 +1,5 @@
 // „Gekocht“ dialog: rows from the proposal with the names of the pantry items on the device, and the confirmed amounts (ARCHITECTURE.md §8, ADR-011).
+import { parseDecimal } from '../domain/model/decimal.ts';
 import type { CookingPreview } from '../domain/contract/cooking.ts';
 import type { PantryItem, Settings } from '../domain/model/schema.ts';
 import { preparedBestBefore } from '../domain/model/prepared.ts';
@@ -59,8 +60,8 @@ export function takesOf(
     if (row.pantryItemId === undefined) continue;
     const text = row.take.trim();
     if (text === '') continue;
-    const value = Number(text.replace(',', '.'));
-    if (!Number.isFinite(value) || value < 0 || value > 100_000) return undefined;
+    const value = parseDecimal(text);
+    if (value === undefined || value > 100_000) return undefined;
     if (value > 0) takes.push({ pantryItemId: row.pantryItemId, take: value });
   }
   return takes;

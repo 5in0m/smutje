@@ -8,6 +8,7 @@
   import Close from '../icons/Close.svelte';
   import Trash from '../icons/Trash.svelte';
   import { de } from '../i18n/de.ts';
+  import { askLeave, isDirty, setLeaveGuard } from '../leave-guard.ts';
   import type { Notify } from '../notice.ts';
   import { fromBirthdayForm, toBirthdayForm, type BirthdayForm } from '../occasion-form.ts';
   import { tip } from '../tip.ts';
@@ -29,6 +30,15 @@
   let version = $state(0);
   let ready = $state(false);
   let busy = $state(false);
+  /** The fields as loaded; typed changes differ from it (ADR-070). */
+  let saved = $state<unknown>(undefined);
+  const dirty = $derived(saved !== undefined && isDirty(saved, $state.snapshot(form)));
+  $effect(() => {
+    setLeaveGuard(dirty ? askLeave : undefined);
+  });
+  $effect(() => () => {
+    setLeaveGuard(undefined);
+  });
   let message = $state<string | undefined>(undefined);
   const disabled = $derived(busy || offline || !ready);
   const field = (name: string): string => `birthday-${name}-${personId}`;
@@ -44,6 +54,7 @@
       return;
     }
     form = toBirthdayForm(result.value.person.birthday);
+    saved = $state.snapshot(form);
     stored = result.value.person.birthday !== undefined;
     version = result.value.version;
     ready = true;
@@ -64,6 +75,14 @@
       return;
     }
     notify(de.undo.saved, result.value.tx);
+    setLeaveGuard(undefined);
+    await onClose();
+  }
+
+  /** „Abbrechen“: ask first when something was typed. */
+  async function requestClose(): Promise<void> {
+    if (dirty && !(await askLeave())) return;
+    setLeaveGuard(undefined);
     await onClose();
   }
 
@@ -114,6 +133,9 @@
     <button use:tip={de.tips.settings.saveBirthday} type="submit" class="primary" {disabled}
       ><Check />{de.settings.save}</button
     >
+    <button use:tip={de.tips.common.cancel} class="secondary" type="button" onclick={requestClose}
+      ><Close />{de.editor.cancel}</button
+    >
     {#if stored}
       <button
         use:tip={de.tips.settings.removeBirthday}
@@ -123,9 +145,6 @@
         onclick={() => send(null)}><Trash />{de.people.birthdayRemove}</button
       >
     {/if}
-    <button use:tip={de.tips.common.cancel} class="secondary" type="button" onclick={onClose}
-      ><Close />{de.editor.cancel}</button
-    >
   </div>
 </form>
 

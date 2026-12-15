@@ -1,6 +1,68 @@
 // Tests the addresses of the interface (ARCHITECTURE.md §8).
 import { expect, it } from 'vitest';
-import { matchRoute, routePath, type Route } from './router.ts';
+import { createNavigator, matchRoute, routePath, type Route } from './router.ts';
+
+/** A browser history in memory; `back` changes the address like the browser before `popstate`. */
+function fakeHistory(start: string, answer: boolean) {
+  const entries = [start];
+  const log = { shown: 0, released: 0, asked: 0 };
+  const port = {
+    here: () => entries[entries.length - 1] ?? '',
+    push: (path: string) => {
+      entries.push(path);
+    },
+    scrollTop: () => undefined,
+    show: () => {
+      log.shown += 1;
+    },
+  };
+  const guard = {
+    mayLeave: () => {
+      log.asked += 1;
+      return Promise.resolve(answer);
+    },
+    release: () => {
+      log.released += 1;
+    },
+  };
+  return { entries, log, nav: createNavigator(port, guard) };
+}
+
+it('stays where it is when the open form keeps its changes', async () => {
+  const { entries, log, nav } = fakeHistory('/rezepte/1/bearbeiten', false);
+  await nav.navigate('/plan');
+  expect(entries).toEqual(['/rezepte/1/bearbeiten']);
+  expect(log).toEqual({ shown: 0, released: 0, asked: 1 });
+});
+
+it('leaves and removes the guard when the form lets go', async () => {
+  const { entries, log, nav } = fakeHistory('/rezepte/1/bearbeiten', true);
+  await nav.navigate('/plan');
+  expect(entries).toEqual(['/rezepte/1/bearbeiten', '/plan']);
+  expect(log).toEqual({ shown: 1, released: 1, asked: 1 });
+});
+
+it('puts the address back after back/forward when the form keeps its changes', async () => {
+  const { entries, log, nav } = fakeHistory('/rezepte/1/bearbeiten', false);
+  entries.splice(0, 1, '/rezepte/1');
+  await nav.popped();
+  expect(entries).toEqual(['/rezepte/1', '/rezepte/1/bearbeiten']);
+  expect(log).toEqual({ shown: 0, released: 0, asked: 1 });
+});
+
+it('does not ask when the address did not change', async () => {
+  const { log, nav } = fakeHistory('/plan', false);
+  await nav.popped();
+  expect(log.asked).toBe(0);
+});
+
+it('shows the page after back/forward when the form lets go', async () => {
+  const { entries, log, nav } = fakeHistory('/rezepte/1/bearbeiten', true);
+  entries.splice(0, 1, '/rezepte/1');
+  await nav.popped();
+  expect(entries).toEqual(['/rezepte/1']);
+  expect(log).toEqual({ shown: 1, released: 1, asked: 1 });
+});
 
 const id = '00000000-0000-4000-8000-000000000001';
 

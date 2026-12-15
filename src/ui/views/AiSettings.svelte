@@ -15,6 +15,7 @@
   import { formatEur, formatMicro, reasonText, type ModelChoice } from '../ai-settings.ts';
   import { getJson, sendJson, type ApiResult } from '../api/client.ts';
   import AiModelPicker from '../components/AiModelPicker.svelte';
+  import { parseDecimal } from '../../domain/model/decimal.ts';
   import { de, fill } from '../i18n/de.ts';
 
   type Config = z.infer<typeof aiConfigResponse>;
@@ -31,7 +32,8 @@
   let status = $state<Status | undefined>(undefined);
   let baseUrl = $state('');
   let key = $state('');
-  let budget = $state(0);
+  let budget = $state('0');
+  let budgetError = $state('');
   let busy = $state(false);
   let messages = $state<Partial<Record<Section, Message | undefined>>>({});
   let dialog = $state<HTMLDialogElement>();
@@ -44,7 +46,7 @@
   function take(value: Config): void {
     config = value;
     baseUrl = value.baseUrl;
-    budget = value.budgetEur;
+    budget = String(value.budgetEur).replace('.', ',');
   }
 
   async function load(): Promise<void> {
@@ -104,8 +106,13 @@
     );
   };
 
-  const saveKey = (event: SubmitEvent): Promise<void> => {
+  /** Empty key on submit: the message stands at the field, nothing is sent (Q9). */
+  let keyEmpty = $state(false);
+
+  const saveKey = async (event: SubmitEvent): Promise<void> => {
     event.preventDefault();
+    keyEmpty = key.trim() === '';
+    if (keyEmpty) return;
     return run('key', async () => {
       const saved = await apply(
         'key',
@@ -137,8 +144,11 @@
 
   const saveBudget = (event: SubmitEvent): Promise<void> => {
     event.preventDefault();
+    const eur = parseDecimal(budget);
+    budgetError = eur === undefined ? de.findings.number : '';
+    if (eur === undefined) return Promise.resolve();
     return run('budget', async () =>
-      apply('budget', await sendJson('PUT', '/api/ai/budget', { eur: budget }, aiConfigResponse)),
+      apply('budget', await sendJson('PUT', '/api/ai/budget', { eur }, aiConfigResponse)),
     );
   };
 
@@ -224,13 +234,19 @@
       <p class="state">
         {config.keySet ? fill(de.ai.keySet, { hint: config.keyHint ?? '…' }) : de.ai.keyNone}
       </p>
-      <input id="ai-key" type="password" bind:value={key} name="key" autocomplete="off" />
+      <input
+        id="ai-key"
+        type="password"
+        bind:value={key}
+        name="key"
+        autocomplete="off"
+        oninput={() => (keyEmpty = false)}
+        aria-invalid={keyEmpty ? 'true' : undefined}
+        aria-describedby={keyEmpty ? 'ai-key-error' : undefined}
+      />
+      {#if keyEmpty}<p id="ai-key-error" class="error">{de.findings.too_small}</p>{/if}
       <div class="button-row">
-        <button
-          use:tip={de.tips.settings.keySave}
-          type="submit"
-          class="primary"
-          disabled={disabled || key.trim() === ''}
+        <button use:tip={de.tips.settings.keySave} type="submit" class="primary" {disabled}
           ><Key />
           {de.ai.keySave}
         </button>
@@ -274,15 +290,14 @@
       <h3><label for="ai-budget">{de.ai.budget}</label></h3>
       <input
         id="ai-budget"
-        type="number"
+        type="text"
         bind:value={budget}
         name="budget"
-        min="0"
-        max="100"
-        step="0.5"
         inputmode="decimal"
-        aria-describedby="budget-hint"
+        aria-invalid={budgetError ? 'true' : undefined}
+        aria-describedby={budgetError ? 'budget-error budget-hint' : 'budget-hint'}
       />
+      {#if budgetError}<p class="error" id="budget-error" role="alert">{budgetError}</p>{/if}
       <p class="hint" id="budget-hint">{de.ai.budgetHint}</p>
       <div class="button-row">
         <button use:tip={de.tips.settings.budgetSave} class="secondary" type="submit" {disabled}

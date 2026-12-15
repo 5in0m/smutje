@@ -4,6 +4,8 @@ import { parseIngredientLine, parseIngredientLines } from './parse-line.ts';
 
 describe('parseIngredientLine', () => {
   it.each([
+    ['1.000 g Mehl', { amount: 1000, unit: 'g', name: 'Mehl' }],
+    ['1.5 kg Kartoffeln', { amount: 1.5, unit: 'kg', name: 'Kartoffeln' }],
     ['200 g Mehl', { amount: 200, unit: 'g', name: 'Mehl' }],
     ['200g Mehl', { amount: 200, unit: 'g', name: 'Mehl' }],
     [

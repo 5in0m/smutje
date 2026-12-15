@@ -251,7 +251,7 @@ test('without network the cook page ticks, „Gekocht“ only says it needs a co
   await context.setOffline(false);
 });
 
-test('„Vorgekocht“ in the freezer makes the entry „Bereit“, „Gegessen“ eats it', async ({
+test('„Vorgekocht“ in the fridge makes the entry „Bereit“, „Gegessen“ eats it', async ({
   page,
 }) => {
   test.skip(project() !== 'chrome', 'One browser is enough, like the neighbours.');
@@ -277,12 +277,13 @@ test('„Vorgekocht“ in the freezer makes the entry „Bereit“, „Gegessen�
   await page.getByRole('button', { name: fill(de.cook.prepare, { k: 0, n: 3 }) }).click();
   const dialog = page.getByRole('dialog', { name: de.cook.titlePrepared });
   await expect(dialog.getByRole('textbox')).toHaveValue('2');
-  await dialog.getByLabel(de.cook.preparedPlace).selectOption('tiefkuehler');
+  // Not the freezer: the stocktake test counts it and drops what it does not know.
+  await dialog.getByLabel(de.cook.preparedPlace).selectOption('kuehlschrank');
   await dialog.getByRole('button', { name: de.cook.confirm }).click();
   await expect(
     page
       .getByRole('status')
-      .filter({ hasText: fill(de.cook.preparedDone, { n: 2, ort: 'Tiefkühler' }) }),
+      .filter({ hasText: fill(de.cook.preparedDone, { n: 2, ort: 'Kühlschrank' }) }),
   ).toBeVisible();
 
   // „Plan: abgeglichen.“ moves the entry down; a tap before it lands beside it (Fallen X4, X7).

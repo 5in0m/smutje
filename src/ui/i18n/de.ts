@@ -156,9 +156,9 @@ export const de = {
     },
     plan: {
       changes: 'Zeigt, was im Kalender geändert wurde, zum Übernehmen oder Verwerfen.',
-      prevWeek: 'Zeigt die Woche davor.',
+      prevWeek: 'Zeigt die sieben Tage davor.',
       today: 'Springt zur aktuellen Woche.',
-      nextWeek: 'Zeigt die Woche danach.',
+      nextWeek: 'Zeigt die sieben Tage danach.',
       auto: 'Lässt Smutje die Woche oder gewählte Plätze vorschlagen.',
       add: 'Legt an diesem Platz ein Gericht an.',
       dragOpen: 'Zeigt Rezepte zum Hineinziehen in den Plan.',
@@ -235,8 +235,7 @@ export const de = {
       locationsAdd: 'Legt die Lagerorte „Bad“ und „Haushaltsschrank“ an.',
       delete: 'Löscht den Eintrag aus dem Vorrat.',
       merge: 'Legt gleiche Einträge dieses Lagerorts zu einem zusammen. Rückgängig geht.',
-      quickMonth: 'Trägt als Haltbar-bis-Datum heute in einem Monat ein.',
-      quickWeek: 'Trägt als Haltbar-bis-Datum heute in einer Woche ein.',
+      quickDate: 'Trägt dieses Haltbar-bis-Datum ab heute ein.',
       stocktakeBack: 'Geht zurück zur Wahl des Lagerorts.',
       stocktakeDone: 'Beendet das Erfassen und zeigt, was sich ändern würde.',
       stocktakeApply: 'Berichtigt die Mengen im Vorrat wie gezeigt.',
@@ -299,6 +298,14 @@ export const de = {
       sort: 'Ordnet die Liste nach Abteilung oder in der Reihenfolge eines Ladens.',
       toList: 'Wechselt zur Einkaufsliste.',
     },
+    confirmDelete: {
+      yes: 'Löscht endgültig. Direkt danach gibt es noch „Rückgängig“, wo es angezeigt wird.',
+      no: 'Schließt die Frage, nichts wird gelöscht.',
+    },
+    leave: {
+      discard: 'Schließt ohne zu speichern; deine Änderungen gehen verloren.',
+      keep: 'Bleibt hier, nichts geht verloren.',
+    },
     common: {
       close: 'Schließt das Fenster.',
       cancel: 'Schließt das Fenster, ohne etwas zu ändern.',
@@ -315,7 +322,6 @@ export const de = {
       skip: 'Lässt den Code weg und scannt weiter.',
       anyway: 'Legt den Code trotzdem in den Korb, obwohl er schon darin liegt.',
       remove: 'Nimmt die Zeile aus dem Korb.',
-      bestBefore: 'Trägt dieses Haltbarkeitsdatum für die Zeile ein.',
       more: 'Erhöht die Zahl der Packungen um eine.',
       fewer: 'Verringert die Zahl der Packungen um eine.',
       toExisting: 'Sucht ein vorhandenes Produkt, statt ein neues anzulegen.',
@@ -535,6 +541,9 @@ export const de = {
     linearUpTo: 'Bis zu so vielen Personen zählt jede voll',
     extraPersonFactor: 'Jede weitere Person zählt',
     weekStart: 'Die Woche beginnt am',
+    weekView: 'Wochenansicht beginnt',
+    weekViewToday: 'mit heute',
+    weekViewStart: 'am Wochenbeginn',
     soonDays: '„Läuft bald ab“ ab so vielen Tagen vorher',
     meals: 'Mahlzeiten',
     locations: 'Lagerorte',
@@ -1433,7 +1442,6 @@ export const de = {
     done: 'Vorrat nachgeführt.',
     already: 'Dieses Gericht ist schon als gekocht eingetragen.',
     nothing: 'Nichts davon liegt im Vorrat.',
-    invalid: 'Bitte eine Zahl eingeben.',
     unmatched: 'Ohne Lebensmittel, darum nicht abgezogen: {namen}',
     markOnly: 'Nur als gekocht markieren',
     keepLeftover: 'Rest aufheben',
@@ -1471,7 +1479,6 @@ export const de = {
     unit: 'Einheit',
     help: 'In Packungen zählen nur geschlossene. Gezählt wird in allen Lagerorten.',
     needUnit: 'Bitte eine Einheit wählen.',
-    badMin: 'Bitte eine Zahl über 0 eingeben.',
     location: 'Lagerort',
     locationAuto: 'Nach Abteilung',
   },
@@ -1507,8 +1514,6 @@ export const de = {
       packs: '{einheit}',
       open: 'Angebrochen, Rest in {einheit}',
     },
-    quickWeek: '+1 Woche',
-    quickMonth: '+1 Monat',
     save: 'Speichern',
     delete: 'Löschen',
     deleted: 'Eintrag gelöscht',
@@ -1542,7 +1547,6 @@ export const de = {
     // Not from the plan: small labels of the sheet.
     apply: 'Übernehmen',
     cancel: 'Abbrechen',
-    invalid: 'Bitte eine Menge eingeben.',
     unit: 'Einheit',
     actionsFor: 'Aktionen für {name}',
   },
@@ -1556,7 +1560,6 @@ export const de = {
     updates: 'Geändert ({n})',
     apply: 'Übernehmen',
     applied: '{ort} erfasst.',
-    needOnline: 'Erfassen geht nur mit Verbindung.',
     // Not from the plan: small labels of the rows and the sheet.
     amount: 'Menge',
     bestBefore: 'Haltbar bis',
@@ -1611,6 +1614,7 @@ export const de = {
     plus1w: '+1 Woche',
     plus1m: '+1 Monat',
     remove: 'Entfernen',
+    saveFailed: 'Das konnte nicht auf dem Gerät gespeichert werden. Bitte noch einmal versuchen.',
   },
   shopping: {
     keepLine: 'Mindestvorrat',
@@ -1658,6 +1662,7 @@ export const de = {
     noProduct: 'Ohne Produkt',
     amountLabel: 'Menge (z. B. 500 g oder 2), leer = ohne Menge',
     amountInvalid: 'Bitte nur eine Menge eingeben, z. B. „500 g“ oder „2“.',
+    duplicateLine: 'Diese Menge gibt es schon als eigene Zeile.',
     save: 'Speichern',
     cancel: 'Abbrechen',
     close: 'Schließen',
@@ -1729,6 +1734,7 @@ export const de = {
   },
   stores: {
     title: 'Läden',
+    deleted: 'Laden gelöscht',
     new: 'Neuer Laden',
     empty: 'Noch kein Laden.',
     field: {
@@ -1799,6 +1805,8 @@ export const de = {
     deleted: 'Produkt gelöscht',
     notFound: 'Dieses Produkt gibt es nicht (mehr).',
     priceInvalid: 'Bitte einen Betrag wie 1,99 eingeben.',
+    priceFailed:
+      'Der Vorrat ist gespeichert, aber der Preis nicht. Bitte „Speichern“ noch einmal tippen.',
     eanFormat: 'Ein Strichcode hat 8 bis 14 Ziffern.',
     toAssign: 'Noch zuordnen ({n})',
     toAssignHelp:
@@ -2070,6 +2078,7 @@ export const de = {
     tooLarge: 'Das Foto ist zu groß.',
   },
   editor: {
+    minutesInvalid: 'Bitte eine ganze Zahl von 0 bis {max} eingeben.',
     titleNew: 'Neues Rezept',
     titleEdit: 'Rezept bearbeiten',
     foods: 'Lebensmittel',
@@ -2101,6 +2110,8 @@ export const de = {
     conflict:
       'Jemand hat dieses Rezept inzwischen geändert. Lade neu, um die aktuelle Fassung zu sehen.',
     reload: 'Neu laden',
+    conflictItem:
+      'Jemand hat das inzwischen geändert. Was du getippt hast, bleibt stehen. „Neu laden“ holt die aktuelle Fassung und verwirft deine Änderungen.',
     changedElsewhere: 'Auf einem anderen Gerät hat sich etwas geändert.',
   },
   season: { badge: 'Saison', badgeWith: 'Saison: {names}' },
@@ -2209,6 +2220,10 @@ export const de = {
   },
   findings: {
     too_small: 'Bitte ausfüllen.',
+    too_small_number: 'Zu klein (mindestens {limit}).',
+    number: 'Bitte eine Zahl eingeben.',
+    amount: 'Bitte eine Menge über 0 eingeben, z. B. 500 oder 1,5.',
+    'unknown-food': 'Dieses Lebensmittel kenne ich nicht. Bitte aus der Liste wählen.',
     too_big: 'Zu lang oder zu groß (höchstens {limit}).',
     invalid_type: 'Fehlt oder hat die falsche Art.',
     'duplicate-tag': 'Ein Schlagwort steht doppelt.',
@@ -2294,6 +2309,15 @@ export const de = {
       summary: '{label}: {summe}',
       periodLabel: 'Einteilung',
     },
+  },
+  confirm: {
+    delete: '„{name}“ löschen?',
+    unnamed: 'Dieser Eintrag',
+  },
+  leave: {
+    title: 'Änderungen verwerfen?',
+    discard: 'Verwerfen',
+    keep: 'Weiter bearbeiten',
   },
   offline: {
     offline: 'Ohne Verbindung',

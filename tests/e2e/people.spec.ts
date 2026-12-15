@@ -64,3 +64,29 @@ test('a person without account cannot eat hazelnuts; it stays after reloading', 
   await expect(page.getByRole('checkbox', { name: de.allergens.schalenfruechte })).toBeChecked();
   expect(errors).toEqual([]);
 });
+
+test('„Abbrechen“ stands right after „Speichern“ in the birthday form (Q8)', async ({ page }) => {
+  const name = `Knopfreihe-${test.info().project.name}`;
+  await login(page);
+  const created = await page.request.post('/api/people', { data: { name } });
+  expect(created.status()).toBe(201);
+  await page.goto('/einstellungen/personen');
+  const row = page.getByRole('listitem').filter({ hasText: name });
+  await row.getByRole('button', { name: de.people.birthday, exact: true }).click();
+  const buttons = row.locator('form.birthday .button-row > *');
+  await expect(buttons.nth(0)).toContainText(de.settings.save);
+  await expect(buttons.nth(1)).toContainText(de.editor.cancel);
+});
+
+test('an empty name keeps the button on and says „Bitte ausfüllen.“ at the field (Q9)', async ({
+  page,
+}) => {
+  await login(page);
+  await page.goto('/einstellungen/personen');
+  const add = page.getByRole('button', { name: de.people.add });
+  await expect(add).toBeEnabled();
+  await add.click();
+  const field = page.getByLabel(de.people.name, { exact: true });
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByText(de.findings.too_small)).toBeVisible();
+});

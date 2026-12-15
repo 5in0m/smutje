@@ -3,7 +3,19 @@
 import { expect, test, type Page } from '@playwright/test';
 import { de, fill } from '../../src/ui/i18n/de.ts';
 import { addMonths } from '../../src/ui/pantry-form.ts';
-import { createPantryItem, dayInBrowser, login, syncPantry, watchErrors } from './helpers.ts';
+import {
+  confirmDelete,
+  createPantryItem,
+  deleteDialog,
+  dayInBrowser,
+  discardChanges,
+  leaveDialog,
+  login,
+  ownFood,
+  syncPantry,
+  syncRecipes,
+  watchErrors,
+} from './helpers.ts';
 
 const project = () => test.info().project.name;
 
@@ -83,6 +95,11 @@ test('create, change, search, delete and undo a pantry item', async ({ page }) =
 
   await entry(page, renamed).click();
   await page.getByRole('button', { name: de.pantry.delete }).click();
+  await expect(deleteDialog(page)).toBeVisible();
+  await deleteDialog(page).getByRole('button', { name: de.editor.cancel }).click();
+  await expect(deleteDialog(page)).toBeHidden();
+  await page.getByRole('button', { name: de.pantry.delete }).click();
+  await confirmDelete(page, de.pantry.delete);
   await expect(page.getByRole('status').filter({ hasText: de.pantry.deleted })).toBeVisible();
   await page.getByLabel(de.pantry.search).fill(renamed);
   await expect(entry(page, renamed)).toHaveCount(0);
@@ -123,11 +140,15 @@ test('the quick buttons set the date from today', async ({ page }) => {
   await login(page);
   await syncPantry(page);
   await page.getByRole('link', { name: de.pantry.new }).click();
-  await page.getByRole('button', { name: de.pantry.quickWeek }).click();
+  await page.getByRole('button', { name: de.scan.plus3d }).click();
+  await expect(page.getByLabel(de.pantry.field.bestBefore)).toHaveValue(
+    await dayInBrowser(page, 3),
+  );
+  await page.getByRole('button', { name: de.scan.plus1w }).click();
   await expect(page.getByLabel(de.pantry.field.bestBefore)).toHaveValue(
     await dayInBrowser(page, 7),
   );
-  await page.getByRole('button', { name: de.pantry.quickMonth }).click();
+  await page.getByRole('button', { name: de.scan.plus1m }).click();
   await expect(page.getByLabel(de.pantry.field.bestBefore)).toHaveValue(
     addMonths(await dayInBrowser(page, 0), 1),
   );
@@ -222,4 +243,100 @@ test('a closed location stays closed after a reload, a search opens it', async (
   await expect(entry(page, shelf)).toBeVisible();
   await expect.poll(() => storedClosed(page)).toEqual([]);
   expect(errors).toEqual([]);
+});
+
+test('a wrong amount is named at the field and nothing is sent (Q3)', async ({ page }) => {
+  await login(page);
+  await syncPantry(page);
+  let posts = 0;
+  await page.route('**/api/pantry', async (route) => {
+    if (route.request().method() === 'POST') posts += 1;
+    await route.continue();
+  });
+  await page.goto('/vorrat/neu');
+  await page.getByLabel(de.pantry.field.name).fill(`Zahl-${project()}`);
+  const amount = page.getByLabel(de.pantry.field.amount);
+  await amount.fill('0');
+  await expect(amount).toBeVisible();
+  await page.getByRole('button', { name: de.pantry.save }).click();
+  await expect(page.getByText(de.findings.amount)).toBeVisible();
+  await expect(amount).toHaveAttribute('aria-invalid', 'true');
+  expect(posts).toBe(0);
+});
+
+// Q5: choosing a food fills the empty name and the location, as on a finger tap in the list of foods.
+test('a chosen food fills the empty name and the location of the food (Q5)', async ({ page }) => {
+  const food = `Testquark-${project()}`;
+  await login(page);
+  await ownFood(page, food);
+  await syncRecipes(page);
+  await syncPantry(page);
+
+  await page.goto('/vorrat/neu');
+  await expect(page.getByLabel(de.pantry.field.name)).toHaveValue('');
+  await page.getByLabel(de.pantry.field.food).fill(food);
+  await expect(page.getByLabel(de.pantry.field.name)).toHaveValue(food);
+  // A food of the chilled aisle goes to the fridge.
+  await expect(page.getByLabel(de.pantry.field.location)).toHaveValue('kuehlschrank');
+
+  // A typed name stays when the food changes.
+  await page.getByLabel(de.pantry.field.name).fill(`Eigener-${project()}`);
+  await page.getByLabel(de.pantry.field.food).fill('');
+  await page.getByLabel(de.pantry.field.food).fill(food);
+  await expect(page.getByLabel(de.pantry.field.name)).toHaveValue(`Eigener-${project()}`);
+});
+
+test('the pantry editor asks before leaving with unsaved changes (Q6)', async ({ page }) => {
+  await login(page);
+  await syncPantry(page);
+  await page.goto('/vorrat').then(() => page.getByRole('link', { name: de.pantry.new }).click());
+  const cancel = page.getByRole('link', { name: de.editor.cancel, exact: true });
+  const field = page.getByLabel(de.pantry.field.name);
+
+  // Without a change the editor lets go at once.
+  await cancel.click();
+  await expect(page).toHaveURL(new RegExp('/vorrat$'));
+  await expect(leaveDialog(page)).toBeHidden();
+
+  // With a change it asks; „Weiter bearbeiten“ keeps what was typed.
+  await page.goto('/vorrat').then(() => page.getByRole('link', { name: de.pantry.new }).click());
+  await field.fill(`Getippt ${project()}`);
+  await cancel.click();
+  await expect(leaveDialog(page)).toBeVisible();
+  await leaveDialog(page).getByRole('button', { name: de.leave.keep }).click();
+  await expect(leaveDialog(page)).toBeHidden();
+  await expect(field).toHaveValue(`Getippt ${project()}`);
+
+  // „Verwerfen“ leaves.
+  await cancel.click();
+  await discardChanges(page);
+  await expect(page).toHaveURL(new RegExp('/vorrat$'));
+});
+
+// A service worker would answer in WebKit before `page.route` sees the request.
+test.describe('conflict (Q7)', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('a conflict keeps what was typed and offers „Neu laden“ (Q7)', async ({ page }) => {
+    const typed = `Getippt ${test.info().project.name}`;
+    // Registered before the first page load (WebKit ignores a later route).
+    await page.route('**/api/pantry', (route) =>
+      route.request().method() === 'POST'
+        ? route.fulfill({ status: 409, json: { error: 'conflict', actualVersion: 3 } })
+        : route.continue(),
+    );
+    await login(page);
+    await syncPantry(page);
+    await page.goto('/vorrat').then(() => page.getByRole('link', { name: de.pantry.new }).click());
+    const field = page.getByLabel(de.pantry.field.name);
+    await field.fill(typed);
+
+    await page.getByRole('button', { name: de.pantry.save }).click();
+    await expect(page.getByText(de.editor.conflictItem)).toBeVisible();
+    await expect(field).toHaveValue(typed);
+
+    await page.getByRole('button', { name: de.editor.reload }).click();
+    await leaveDialog(page).getByRole('button', { name: de.leave.keep }).click();
+    await expect(field).toHaveValue(typed);
+  });
 });

@@ -2,14 +2,15 @@
 import type { z } from 'zod';
 import type { findingSchema } from '../domain/contract/recipes.ts';
 import type { HouseholdSettings } from '../domain/contract/settings.ts';
+import { parseDecimal } from '../domain/model/decimal.ts';
 import { defaultOccasionTypes } from '../domain/model/occasion-types.ts';
 import {
   defaultHealth,
   defaultPlanWeights,
   REGIONS,
-  type HealthSettings,
   type Meal,
   type PlanWeights,
+  type WeekView,
 } from '../domain/model/schema.ts';
 import { slugFromName } from '../domain/model/slug.ts';
 import { de, fill } from './i18n/de.ts';
@@ -37,28 +38,43 @@ export interface MealRow extends OptionRow {
 /** The highest number of minutes; a day left empty while others are set is sent as this (no limit). */
 export const NO_LIMIT = 600;
 
+/** The weights as typed (P54). */
+export type WeightsForm = Record<keyof PlanWeights, string>;
+
+/** The health rules: the switch and the numbers as typed (P54). */
+export interface HealthForm {
+  on: boolean;
+  meatMax: string;
+  fishMin: string;
+  fishMax: string;
+  legumesMin: string;
+  minGrams: string;
+}
+
+/** Numbers are text as typed, with a comma; `householdNumberErrors` checks them, `fromHouseholdForm` reads them (P54, Q10). */
 export interface HouseholdForm {
-  householdPersons: number;
-  linearUpTo: number;
-  extraPersonFactor: number;
+  householdPersons: string;
+  linearUpTo: string;
+  extraPersonFactor: string;
   weekStart: number;
-  soonDays: number;
+  weekView: WeekView;
+  soonDays: string;
   currency: string;
   openFoodFacts: boolean;
-  leftoverDays: number;
+  leftoverDays: string;
   /** How long a prepared dish keeps in the freezer (J5, ADR-064). */
-  frozenDays: number;
-  unknownRecipeMinutes: number;
+  frozenDays: string;
+  unknownRecipeMinutes: string;
   /** Time and minutes of a new shopping trip (T1). */
   tripTime: string;
-  tripMinutes: number;
+  tripMinutes: string;
   /** Time zone of the household (T2). */
   timeZone: string;
   /** Federal state for the holidays, '' = none; kinds of occasions (T3). */
   region: string;
   occasionTypes: OccasionTypeRow[];
-  planWeights: PlanWeights;
-  health: HealthSettings;
+  planWeights: WeightsForm;
+  health: HealthForm;
   meals: MealRow[];
   locations: OptionRow[];
 }
@@ -88,7 +104,55 @@ export const SHOWN_WEIGHTS = [
 
 /** „Auf Vorgabe zurücksetzen“: every weight back to its default. */
 export function resetWeights(form: HouseholdForm): void {
-  form.planWeights = { ...defaultPlanWeights };
+  form.planWeights = weightsToForm(defaultPlanWeights);
+}
+
+/** A number as typed: German comma. */
+const typed = (value: number): string => String(value).replace('.', ',');
+const read = (text: string): number => parseDecimal(text) ?? 0;
+
+function weightsToForm(weights: PlanWeights): WeightsForm {
+  const entries = Object.entries(weights).map(([key, value]) => [key, typed(value)]);
+  return Object.fromEntries(entries) as WeightsForm;
+}
+
+function weightsOf(form: WeightsForm): PlanWeights {
+  const entries = Object.entries(form).map(([key, value]) => [key, read(value)]);
+  return Object.fromEntries(entries) as PlanWeights;
+}
+
+/** The fields with a number, by path of the setting; the same paths as in the findings of the server. */
+function numberFields(form: HouseholdForm): [string, string][] {
+  return [
+    ['householdPersons', form.householdPersons],
+    ['scaling.linearUpTo', form.linearUpTo],
+    ['scaling.extraPersonFactor', form.extraPersonFactor],
+    ['soonDays', form.soonDays],
+    ['leftoverDays', form.leftoverDays],
+    ['frozenDays', form.frozenDays],
+    ['unknownRecipeMinutes', form.unknownRecipeMinutes],
+    ['tripDefaults.minutes', form.tripMinutes],
+    ...Object.entries(form.planWeights).map(([key, value]): [string, string] => [
+      `planWeights.${key}`,
+      value,
+    ]),
+    ...(['meatMax', 'fishMin', 'fishMax', 'legumesMin', 'minGrams'] as const).map(
+      (key): [string, string] => [`health.${key}`, form.health[key]],
+    ),
+    ...form.occasionTypes.map((row, index): [string, string] => [
+      `occasionTypes.${String(index)}.leadDays`,
+      row.leadDays,
+    ]),
+  ];
+}
+
+/** Before sending: the fields whose text is no number stand with `findings.number` at the field, by path. */
+export function householdNumberErrors(form: HouseholdForm): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const [path, text] of numberFields(form)) {
+    if (parseDecimal(text) === undefined) result[path] = de.findings.number;
+  }
+  return result;
 }
 
 export const MAX_MEALS = 6;
@@ -104,25 +168,37 @@ export function currencyOptions(current: string): string[] {
 
 export function toHouseholdForm(settings: HouseholdSettings): HouseholdForm {
   return {
-    householdPersons: settings.householdPersons,
-    linearUpTo: settings.scaling.linearUpTo,
-    extraPersonFactor: settings.scaling.extraPersonFactor,
+    householdPersons: typed(settings.householdPersons),
+    linearUpTo: typed(settings.scaling.linearUpTo),
+    extraPersonFactor: typed(settings.scaling.extraPersonFactor),
     weekStart: settings.weekStart,
-    soonDays: settings.soonDays,
+    weekView: settings.weekView ?? 'today',
+    soonDays: typed(settings.soonDays),
     currency: settings.currency ?? 'EUR',
     openFoodFacts: settings.openFoodFacts ?? false,
-    leftoverDays: settings.leftoverDays ?? 3,
-    frozenDays: settings.frozenDays ?? 120,
-    unknownRecipeMinutes: settings.unknownRecipeMinutes ?? 45,
+    leftoverDays: typed(settings.leftoverDays ?? 3),
+    frozenDays: typed(settings.frozenDays ?? 120),
+    unknownRecipeMinutes: typed(settings.unknownRecipeMinutes ?? 45),
     tripTime: settings.tripDefaults?.time ?? '10:00',
-    tripMinutes: settings.tripDefaults?.minutes ?? 60,
+    tripMinutes: typed(settings.tripDefaults?.minutes ?? 60),
     timeZone: settings.timeZone ?? 'Europe/Berlin',
     region: settings.region ?? '',
     occasionTypes: toOccasionRows(settings.occasionTypes ?? defaultOccasionTypes),
-    planWeights: { ...(settings.planWeights ?? defaultPlanWeights) },
-    health: { ...(settings.health ?? defaultHealth) },
+    planWeights: weightsToForm(settings.planWeights ?? defaultPlanWeights),
+    health: healthToForm(settings.health ?? defaultHealth),
     meals: settings.meals.map(toMealRow),
     locations: settings.locations.map((place) => ({ ...place })),
+  };
+}
+
+function healthToForm(health: typeof defaultHealth): HealthForm {
+  return {
+    on: health.on,
+    meatMax: typed(health.meatMax),
+    fishMin: typed(health.fishMin),
+    fishMax: typed(health.fishMax),
+    legumesMin: typed(health.legumesMin),
+    minGrams: typed(health.minGrams),
   };
 }
 
@@ -190,26 +266,34 @@ function withIds(rows: readonly OptionRow[], fallback: string): { id: string; na
 /** What the page sends; the server checks it. */
 export function fromHouseholdForm(form: HouseholdForm): HouseholdSettings {
   return {
-    householdPersons: form.householdPersons,
+    householdPersons: read(form.householdPersons),
     scaling: {
-      linearUpTo: form.linearUpTo,
+      linearUpTo: read(form.linearUpTo),
       // Steps of 0.05 (Falle „Kommazahlen runden“).
-      extraPersonFactor: Math.round(form.extraPersonFactor * 20) / 20,
+      extraPersonFactor: Math.round(read(form.extraPersonFactor) * 20) / 20,
     },
     weekStart: form.weekStart,
-    soonDays: form.soonDays,
+    weekView: form.weekView,
+    soonDays: read(form.soonDays),
     currency: form.currency,
     openFoodFacts: form.openFoodFacts,
-    leftoverDays: form.leftoverDays,
-    frozenDays: form.frozenDays,
-    unknownRecipeMinutes: form.unknownRecipeMinutes,
+    leftoverDays: read(form.leftoverDays),
+    frozenDays: read(form.frozenDays),
+    unknownRecipeMinutes: read(form.unknownRecipeMinutes),
     // `<input type="time">` may give seconds.
-    tripDefaults: { time: form.tripTime.slice(0, 5), minutes: form.tripMinutes },
+    tripDefaults: { time: form.tripTime.slice(0, 5), minutes: read(form.tripMinutes) },
     timeZone: form.timeZone.trim(),
     region: REGIONS.find((code) => code === form.region) ?? null,
     occasionTypes: fromOccasionRows(form.occasionTypes),
-    planWeights: { ...form.planWeights },
-    health: { ...form.health },
+    planWeights: weightsOf(form.planWeights),
+    health: {
+      on: form.health.on,
+      meatMax: read(form.health.meatMax),
+      fishMin: read(form.health.fishMin),
+      fishMax: read(form.health.fishMax),
+      legumesMin: read(form.health.legumesMin),
+      minGrams: read(form.health.minGrams),
+    },
     meals: withIds(form.meals, 'mahlzeit').map((option, index) => {
       const row = form.meals[index];
       return row === undefined
@@ -252,6 +336,48 @@ export function mealFieldErrors(findings: readonly Finding[]): Record<string, st
   return result;
 }
 
+/** Texts of the findings that belong to a weight, by path (`planWeights.tooSoon`); they stand at the field (Q10). */
+export function weightFieldErrors(findings: readonly Finding[]): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const finding of findings) {
+    if (finding.path.startsWith('planWeights.')) result[finding.path] = findingText(finding);
+  }
+  return result;
+}
+
+/** The name of the field a finding is about, by path; none for a path the page does not know (Q10). */
+function fieldLabel(path: string): string | undefined {
+  const labels: Readonly<Record<string, string>> = {
+    householdPersons: de.settings.persons,
+    'scaling.linearUpTo': de.settings.linearUpTo,
+    'scaling.extraPersonFactor': de.settings.extraPersonFactor,
+    weekStart: de.settings.weekStart,
+    weekView: de.settings.weekView,
+    soonDays: de.settings.soonDays,
+    leftoverDays: de.settings.leftoverDays,
+    frozenDays: de.settings.frozenDays,
+    unknownRecipeMinutes: de.settings.unknownRecipeMinutes,
+    currency: de.settings.currency,
+    timeZone: de.settings.timeZone,
+    region: de.settings.region,
+    meals: de.settings.meals,
+    locations: de.settings.locations,
+    occasionTypes: de.settings.occasionTypes,
+    'tripDefaults.time': de.settings.tripTime,
+    'tripDefaults.minutes': de.settings.tripMinutes,
+    'health.meatMax': de.settings.healthMeatMax,
+    'health.fishMin': de.settings.healthFishMin,
+    'health.fishMax': de.settings.healthFishMax,
+    'health.legumesMin': de.settings.healthLegumesMin,
+    'health.minGrams': de.settings.healthMinGrams,
+  };
+  if (Object.hasOwn(labels, path)) return labels[path];
+  if (path.startsWith('occasionTypes.')) return de.settings.occasionTypes;
+  if (path.startsWith('meals.')) return de.settings.meals;
+  if (path.startsWith('locations.')) return de.settings.locations;
+  return undefined;
+}
+
 /** The zones the field offers; an older runtime without the list offers none (T2). */
 export function timeZoneOptions(): string[] {
   return typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [];
@@ -263,7 +389,7 @@ export function householdFindingTexts(
   before: HouseholdSettings,
 ): string[] {
   const names = new Map([...before.meals, ...before.locations].map((o) => [o.id, o.name]));
-  const atField = mealFieldErrors(findings);
+  const atField = { ...mealFieldErrors(findings), ...weightFieldErrors(findings) };
   const texts = findings
     // The fish range stands under its field (M8).
     .filter((finding) => atField[finding.path] === undefined && finding.code !== 'fish-range')
@@ -277,7 +403,8 @@ export function householdFindingTexts(
       }
       if (finding.code === 'unknown-time-zone') return de.settings.error.timeZone;
       if (finding.code === 'type-required') return de.settings.error.typeRequired;
-      return findingText(finding);
+      const label = fieldLabel(finding.path);
+      return label === undefined ? findingText(finding) : `${label}: ${findingText(finding)}`;
     });
   return [...new Set(texts)];
 }

@@ -1,4 +1,5 @@
 // Form of the own nutrients per 100 g of a food: eight texts, all or none; reads and writes `nutrients` (M16, ADR-065).
+import { parseDecimal } from '../domain/model/decimal.ts';
 import { NUTRIENT_KEYS, type NutrientsPer100g } from '../domain/foods/nutrients/index.ts';
 import { nutrientsSchema } from '../domain/model/schema.ts';
 
@@ -24,8 +25,8 @@ export function formToNutrients(
   if (typed.some((t) => t === '')) return { ok: false, error: 'partial' };
   const candidate: Record<string, number> = {};
   for (const key of NUTRIENT_KEYS) {
-    const value = Number(form[key].trim().replace(',', '.'));
-    if (!Number.isFinite(value)) return { ok: false, error: 'range' };
+    const value = parseDecimal(form[key]);
+    if (value === undefined) return { ok: false, error: 'range' };
     candidate[key] = value;
   }
   const parsed = nutrientsSchema.safeParse(candidate);

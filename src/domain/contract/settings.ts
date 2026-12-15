@@ -28,6 +28,8 @@ export const householdSettingsSchema = settingsSchema
       .optional(),
     // Without default as well: an older app keeps the stored switch (V6).
     openFoodFacts: z.boolean().optional(),
+    // Likewise: an older app keeps the stored view (W2).
+    weekView: z.enum(['today', 'weekStart']).optional(),
     // Likewise: an older app keeps the stored days (V9).
     leftoverDays: z.int().min(1).max(14).optional(),
     // Likewise: an older app keeps the stored days (J4).

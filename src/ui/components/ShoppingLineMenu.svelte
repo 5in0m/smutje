@@ -61,6 +61,13 @@
   let amount = $state('');
   let busy = $state(false);
   let message = $state('');
+  /** The field the message belongs to (A6): it stands under that field, not at the bottom. */
+  let fieldInvalid = $state<'price' | 'amount' | undefined>(undefined);
+
+  function say(text: string, field?: 'price' | 'amount'): void {
+    message = text;
+    fieldInvalid = field;
+  }
 
   const status = $derived(view.status);
   const line = $derived(view.line);
@@ -70,10 +77,10 @@
   );
 
   async function loadProducts(): Promise<boolean> {
-    message = '';
+    say('');
     const result = await getJson('/api/products', productListResponse);
     if (!result.ok) {
-      message = result.status === 0 ? de.shopping.needOnline : de.shopping.failed;
+      say(result.status === 0 ? de.shopping.needOnline : de.shopping.failed);
       return false;
     }
     products = result.value.products;
@@ -91,7 +98,7 @@
     event.preventDefault();
     const cents = parseCents(price);
     if (product === undefined || cents === undefined || cents === null) {
-      message = de.products.priceInvalid;
+      say(de.products.priceInvalid, 'price');
       return;
     }
     busy = true;
@@ -103,7 +110,7 @@
     );
     busy = false;
     if (!result.ok) {
-      message = result.status === 0 ? de.shopping.needOnline : de.shopping.failed;
+      say(result.status === 0 ? de.shopping.needOnline : de.shopping.failed);
       return;
     }
     await onChanged(result.value.tx, 'pantry');
@@ -120,7 +127,7 @@
     );
     busy = false;
     if (!result.ok) {
-      message = result.status === 0 ? de.shopping.needOnline : de.shopping.failed;
+      say(result.status === 0 ? de.shopping.needOnline : de.shopping.failed);
       return;
     }
     await onChanged(result.value.tx, 'shopping');
@@ -128,7 +135,7 @@
 
   /** The amount of the line as typed, without packs, so that saving reads it back (E17). */
   function openAmount(): void {
-    message = '';
+    say('');
     amount =
       line.amount === undefined
         ? ''
@@ -144,7 +151,7 @@
     event.preventDefault();
     const parsed = parseAmountField(amount);
     if (parsed === undefined) {
-      message = de.shopping.amountInvalid;
+      say(de.shopping.amountInvalid, 'amount');
       return;
     }
     busy = true;
@@ -159,11 +166,8 @@
       const invalid = invalidResponse.safeParse(result.body);
       const duplicate =
         invalid.success && invalid.data.findings.some((f) => f.code === 'duplicate-line');
-      message = duplicate
-        ? de.shopping.amountInvalid
-        : result.status === 0
-          ? de.shopping.needOnline
-          : de.shopping.failed;
+      if (duplicate) say(de.shopping.duplicateLine, 'amount');
+      else say(result.status === 0 ? de.shopping.needOnline : de.shopping.failed);
       return;
     }
     await onChanged(result.value.tx, 'shopping');
@@ -266,7 +270,15 @@
       <label>
         {priceLabel(product?.product)}
         {#if product !== undefined}<span class="hint">{product.product.name}</span>{/if}
-        <input bind:value={price} inputmode="decimal" autocomplete="off" />
+        <input
+          bind:value={price}
+          inputmode="decimal"
+          autocomplete="off"
+          aria-invalid={fieldInvalid === 'price' ? 'true' : undefined}
+          aria-describedby={fieldInvalid === 'price' ? 'shopping-price-error' : undefined}
+        />
+        {#if fieldInvalid === 'price'}<span class="error" id="shopping-price-error">{message}</span
+          >{/if}
       </label>
       <div class="row">
         <button
@@ -289,7 +301,16 @@
     <form onsubmit={saveAmount} novalidate>
       <label>
         {de.shopping.amountLabel}
-        <input bind:value={amount} inputmode="text" autocomplete="off" />
+        <input
+          bind:value={amount}
+          inputmode="text"
+          autocomplete="off"
+          aria-invalid={fieldInvalid === 'amount' ? 'true' : undefined}
+          aria-describedby={fieldInvalid === 'amount' ? 'shopping-amount-error' : undefined}
+        />
+        {#if fieldInvalid === 'amount'}<span class="error" id="shopping-amount-error"
+            >{message}</span
+          >{/if}
       </label>
       <div class="row">
         <button
@@ -341,7 +362,7 @@
       </div>
     </form>
   {/if}
-  {#if message}<p class="message" role="alert">{message}</p>{/if}
+  {#if message && fieldInvalid === undefined}<p class="message" role="alert">{message}</p>{/if}
 </div>
 
 <style>

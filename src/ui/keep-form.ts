@@ -1,4 +1,5 @@
 // Form of „Darf nie leer sein“ at a food or household article: switch, minimum with unit, own location; reads and writes `keep` and `locationId` (P34, step V11, ADR-053).
+import { parseDecimal } from '../domain/model/decimal.ts';
 import { packUnitOf } from '../domain/model/package.ts';
 import type { Food, KeepStock, Product } from '../domain/model/schema.ts';
 import { countUnitOf, UNIT_CODES, type UnitCode } from '../domain/model/units.ts';
@@ -33,8 +34,8 @@ export function formToKeep(
   if (!form.neverEmpty) return { ok: true, keep: undefined };
   const text = form.min.trim();
   if (text === '') return { ok: true, keep: {} };
-  const min = Number(text.replace(',', '.'));
-  if (!Number.isFinite(min) || min <= 0 || min > 1000) return { ok: false, finding: 'badMin' };
+  const min = parseDecimal(text);
+  if (min === undefined || min <= 0 || min > 1000) return { ok: false, finding: 'badMin' };
   if (form.unit === '') return { ok: false, finding: 'needUnit' };
   return { ok: true, keep: { min, unit: form.unit } };
 }

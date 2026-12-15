@@ -1,8 +1,9 @@
 // Lines of the basket and stock-in views: messages for codes that are not taken, packs within limits, best-before, the pack text and the waiting baskets (ADR-026, ADR-028).
+import { parseDecimal } from '../domain/model/decimal.ts';
 import type { BasketLine } from '../domain/model/basket.ts';
 import type { ScanResult } from '../domain/model/ean.ts';
 import { packUnitOf } from '../domain/model/package.ts';
-import type { Food, Pack, Product } from '../domain/model/schema.ts';
+import type { Food, Product } from '../domain/model/schema.ts';
 import type { PackUnit, UnitCode } from '../domain/model/units.ts';
 import { de, fill } from './i18n/de.ts';
 import { showsBestBefore } from './pantry-form.ts';
@@ -52,10 +53,24 @@ export function withNewFill(line: BasketLine, text: string, unit: UnitCode): Bas
   if (line.newProduct === undefined) return line;
   const kept = { ...line.newProduct };
   delete kept.pack;
-  const amount = Number(text.trim().replace(',', '.'));
-  const pack: Pack = { amount, unit };
-  const valid = text.trim() !== '' && Number.isFinite(amount) && amount > 0 && amount <= 100_000;
-  return { ...line, newProduct: valid ? { ...kept, pack } : kept };
+  const amount = parseDecimal(text);
+  const valid = amount !== undefined && amount > 0 && amount <= 100_000;
+  return { ...line, newProduct: valid ? { ...kept, pack: { amount, unit } } : kept };
+}
+
+/** Lines with a new product whose typed „Inhalt“ is no amount above 0: event id → text (Q3); empty text is fine. */
+export function fillProblems(
+  lines: readonly BasketLine[],
+  texts: Readonly<Record<string, string>>,
+): Record<string, string> {
+  const problems: Record<string, string> = {};
+  for (const line of lines) {
+    const typed = texts[line.eventId]?.trim() ?? '';
+    if (line.newProduct !== undefined && typed !== '' && line.newProduct.pack === undefined) {
+      problems[line.eventId] = de.findings.amount;
+    }
+  }
+  return problems;
 }
 
 /** A line with a new product takes what Open Food Facts found; nothing is stored before sending (V13). */

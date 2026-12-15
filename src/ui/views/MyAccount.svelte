@@ -64,8 +64,13 @@
     if (!offline) untrack(() => void load());
   });
 
+  /** Empty name on submit: the message stands at the field, nothing is sent (Q9). */
+  let nameEmpty = $state(false);
+
   async function saveName(event: SubmitEvent): Promise<void> {
     event.preventDefault();
+    nameEmpty = name.trim() === '';
+    if (nameEmpty) return;
     busy = true;
     nameMessage = undefined;
     const result = await sendJson(
@@ -133,13 +138,19 @@
 
     <form onsubmit={saveName} novalidate>
       <label for="me-name">{de.myAccount.name}</label>
-      <input id="me-name" type="text" bind:value={name} maxlength="60" autocomplete="name" />
+      <input
+        id="me-name"
+        type="text"
+        bind:value={name}
+        maxlength="60"
+        autocomplete="name"
+        oninput={() => (nameEmpty = false)}
+        aria-invalid={nameEmpty ? 'true' : undefined}
+        aria-describedby={nameEmpty ? 'me-name-error' : undefined}
+      />
+      {#if nameEmpty}<p id="me-name-error" class="error">{de.findings.too_small}</p>{/if}
       <div class="button-row">
-        <button
-          use:tip={de.tips.me.saveName}
-          type="submit"
-          class="primary"
-          disabled={disabled || name.trim() === ''}
+        <button use:tip={de.tips.me.saveName} type="submit" class="primary" {disabled}
           ><Check />
           {de.myAccount.saveName}
         </button>

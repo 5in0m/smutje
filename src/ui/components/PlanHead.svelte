@@ -1,5 +1,6 @@
 <!-- Head of „Plan“: the switch „Woche | Monat“ (two buttons with aria-pressed), „Einkauf eintragen“ (T1, P13), „Als Datei“ (T2) the link „Sondertermine“ (T3) and the note on changes from the calendar (T6). -->
 <script lang="ts">
+  import type { WeekView } from '../../domain/model/schema.ts';
   import Calendar from '../icons/Calendar.svelte';
   import Cart from '../icons/Cart.svelte';
   import CalendarExport from './CalendarExport.svelte';
@@ -16,6 +17,7 @@
     offline,
     exportDate,
     weekStart,
+    weekView,
   }: {
     view: 'week' | 'month';
     /** Where „Woche“ leads: the week of the day shown. */
@@ -28,6 +30,7 @@
     /** A day of the week or month shown, for „Diese Woche“ and „Dieser Monat“ of the file. */
     exportDate: string;
     weekStart: number;
+    weekView: WeekView;
   } = $props();
 </script>
 
@@ -57,7 +60,7 @@
     use:tip={de.tips.plan.addTrip}
     onclick={onAddTrip}><Cart />{de.plan.addTrip}</button
   >
-  <CalendarExport date={exportDate} {weekStart} {offline} />
+  <CalendarExport date={exportDate} {weekStart} {weekView} {offline} />
   <a class="button secondary" href="/plan/sondertermine" use:tip={de.tips.plan.occasions}
     ><Calendar />{de.occasion.list}</a
   >

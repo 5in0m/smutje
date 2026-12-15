@@ -2,8 +2,11 @@
 // One writer: a stocktake drops what is not ticked, so it uses the freezer, which no other test stores in.
 import { expect, test } from '@playwright/test';
 import { de, fill } from '../../src/ui/i18n/de.ts';
-import { createPantryItem, login, syncPantry, watchErrors } from './helpers.ts';
+import { createPantryItem, dayInBrowser, login, syncPantry, watchErrors } from './helpers.ts';
 import { codeFor, typeCode, withoutCamera } from './scan-helpers.ts';
+
+// Both tests store in the freezer: run them one after the other, else the count sees the other's item.
+test.describe.configure({ mode: 'default' });
 
 test('a location is counted, applied and taken back', async ({ page }) => {
   test.skip(test.info().project.name !== 'chrome', 'chrome only: one writer on the shared server');
@@ -89,4 +92,49 @@ test('a location is counted, applied and taken back', async ({ page }) => {
   expect((await names()).sort()).toEqual(['Eiswürfel', 'Erbsen']);
   // The unknown code is asked at the server and answers 404 on purpose.
   expect(errors.filter((message) => !message.includes('404'))).toEqual([]);
+});
+
+test('an amount that is no number is named at its row and nothing is sent (Q3)', async ({
+  page,
+}) => {
+  test.skip(test.info().project.name !== 'chrome', 'chrome only: one writer on the shared server');
+  await withoutCamera(page);
+  await login(page);
+  const id = await createPantryItem(page, {
+    name: 'Zahlenprobe',
+    amount: 500,
+    unit: 'g',
+    locationId: 'tiefkuehler',
+  });
+  try {
+    await syncPantry(page);
+    let sent = 0;
+    await page.route('**/api/pantry/stocktake**', async (route) => {
+      sent += 1;
+      await route.continue();
+    });
+    await page.goto('/vorrat');
+    await page.getByRole('link', { name: de.pantry.stocktake }).click();
+    await page.getByRole('button', { name: /Tiefkühler/ }).click();
+    const row = page.getByRole('listitem').filter({ hasText: 'Zahlenprobe' });
+    await row.getByRole('checkbox').check();
+    // The quick buttons of „Haltbar bis“ set the date in the row (A12); one writer, so no own item.
+    await row.getByRole('button', { name: de.scan.plus1w }).click();
+    await expect(row.getByLabel(de.stocktake.bestBefore)).toHaveValue(await dayInBrowser(page, 7));
+    const field = row.getByLabel(de.stocktake.amount);
+    await field.fill('abc');
+    await page.getByRole('button', { name: de.stocktake.done }).click();
+    await expect(row.getByRole('alert')).toHaveText(de.findings.amount);
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(sent).toBe(0);
+    await field.fill('1.000');
+    await expect(row.getByRole('alert')).toHaveCount(0);
+  } finally {
+    const snapshot = (await (await page.request.get('/api/sync/pantry')).json()) as {
+      items: { item: { id: string }; version: number }[];
+    };
+    const version = snapshot.items.find((entry) => entry.item.id === id)?.version;
+    if (version !== undefined)
+      await page.request.delete(`/api/pantry/${id}?version=${String(version)}`);
+  }
 });

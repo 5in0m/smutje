@@ -38,3 +38,38 @@ test('a note on a step and the kitchen notes stay after reloading', async ({ pag
   await expect(page.getByText('Mit Brot servieren.')).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+// A service worker would answer in WebKit before `page.route` sees the request.
+test.describe('failure (Q8)', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('a note that cannot be saved stays in the dialog with its text and a message (Q8)', async ({
+    page,
+  }) => {
+    let refuse = true;
+    // Registered before the first page load (WebKit ignores a later route).
+    await page.route('**/api/recipes/*/notes', (route) =>
+      refuse ? route.fulfill({ status: 500, json: { error: 'failed' } }) : route.continue(),
+    );
+    await login(page);
+    const id = await createRecipe(page, {
+      title: `Notizfehler ${test.info().project.name}`,
+      steps: ['Zwiebeln anbraten.'],
+    });
+    await syncRecipes(page);
+    await page.goto(`/rezepte/${id}`);
+
+    await page.getByRole('button', { name: `${de.notes.stepAdd} 1` }).click();
+    const field = page.getByRole('textbox', { name: de.notes.stepAdd });
+    await field.fill('Geht nicht durch');
+    await page.getByRole('button', { name: de.notes.save }).click();
+    await expect(page.getByRole('dialog').getByRole('alert')).toHaveText(de.errors.network);
+    await expect(field).toHaveValue('Geht nicht durch');
+
+    // With the connection back the same text can be saved.
+    refuse = false;
+    await page.getByRole('button', { name: de.notes.save }).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(page.getByText('Geht nicht durch')).toBeVisible();
+  });
+});

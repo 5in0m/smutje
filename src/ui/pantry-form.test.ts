@@ -13,6 +13,8 @@ import {
   pantryFindings,
   lacksHouseholdLocations,
   pantryOfView,
+  QUICK_DATES,
+  quickDate,
   showsBestBefore,
   toPantryForm,
   unitLabel,
@@ -141,10 +143,20 @@ describe('form', () => {
     });
   });
 
-  it('sends an amount that is no number as text, so that the server names the field', () => {
-    const form = { ...toPantryForm(undefined, [], 'kuehlschrank'), name: 'X', amount: 'viel' };
-    const result = fromPantryForm(form, []);
-    expect(result.ok && result.draft['amount']).toBe('viel');
+  it.each(['0', 'abc', '-1', '1,000.5'])('refuses the amount %j at the field (Q3)', (amount) => {
+    const form = { ...toPantryForm(undefined, [], 'kuehlschrank'), name: 'X', amount };
+    expect(fromPantryForm(form, [])).toEqual({
+      ok: false,
+      findings: [{ level: 'error', path: 'amount', code: 'amount' }],
+    });
+  });
+
+  it('reads 1.000 as a thousand and an empty amount as none', () => {
+    const base = { ...toPantryForm(undefined, [], 'kuehlschrank'), name: 'X' };
+    const thousand = fromPantryForm({ ...base, amount: '1.000' }, []);
+    expect(thousand.ok && thousand.draft['amount']).toBe(1000);
+    const none = fromPantryForm({ ...base, amount: '' }, []);
+    expect(none.ok && 'amount' in none.draft).toBe(false);
   });
 });
 
@@ -196,5 +208,26 @@ describe('household articles in the pantry (D2)', () => {
     const dairy = fromPantryForm({ ...base, food: 'Butter', name: 'Butter' }, list);
     expect(soap.ok && soap.draft['bestBefore']).toBeUndefined();
     expect(dairy.ok && dairy.draft['bestBefore']).toBe('2027-01-01');
+  });
+});
+
+describe('quick dates of „Haltbar bis“ (A12)', () => {
+  it('has the same three buttons everywhere: +3 Tage, +1 Woche, +1 Monat', () => {
+    expect(QUICK_DATES.map((q) => q.label)).toEqual([
+      de.scan.plus3d,
+      de.scan.plus1w,
+      de.scan.plus1m,
+    ]);
+    expect(QUICK_DATES.map((q) => quickDate('2026-12-14', q))).toEqual([
+      '2026-12-17',
+      '2026-12-21',
+      '2027-01-14',
+    ]);
+  });
+
+  it('counts the month like addMonths, also at the end of a month', () => {
+    const month = QUICK_DATES[2];
+    expect(month).toBeDefined();
+    if (month !== undefined) expect(quickDate('2027-01-31', month)).toBe('2027-02-28');
   });
 });

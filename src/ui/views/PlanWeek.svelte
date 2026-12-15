@@ -9,7 +9,7 @@
   import type { CalendarItem } from '../../domain/calendar/items.ts';
   import { monthOf } from '../../domain/calendar/month.ts';
   import type { Food, Person, Recipe } from '../../domain/model/schema.ts';
-  import { addDays, weekDays } from '../../domain/model/week.ts';
+  import { addDays, viewDays } from '../../domain/model/week.ts';
   import type { SyncArea } from '../../domain/offline/news.ts';
   import { listPeopleResponse, personResponse } from '../../domain/contract/accounts.ts';
   import { getJson, sendJson } from '../api/client.ts';
@@ -121,7 +121,9 @@
   }
 
   const info = $derived(device.areas.plan);
-  const days = $derived(weekDays(day ?? now, snapshot?.settings.weekStart ?? 1));
+  const days = $derived(
+    viewDays(day ?? now, snapshot?.settings.weekView ?? 'today', snapshot?.settings.weekStart ?? 1),
+  );
   // A meal Smutje does not plan shows only on days where an entry lies (M1).
   const meals = $derived(
     (snapshot?.settings.meals ?? []).filter(
@@ -287,6 +289,7 @@
     {offline}
     exportDate={day ?? now}
     weekStart={snapshot?.settings.weekStart ?? 1}
+    weekView={snapshot?.settings.weekView ?? 'today'}
     onAddTrip={() => {
       tripEditing = { date: day !== undefined && day >= now ? day : now };
     }}

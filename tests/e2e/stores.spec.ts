@@ -2,7 +2,15 @@
 // Every test creates its own store with the project name; sorting the list by a store is tested in shopping.spec.ts (one list per household).
 import { expect, test } from '@playwright/test';
 import { de } from '../../src/ui/i18n/de.ts';
-import { login, syncRecipes, watchErrors } from './helpers.ts';
+import {
+  confirmDelete,
+  deleteDialog,
+  discardChanges,
+  leaveDialog,
+  login,
+  syncRecipes,
+  watchErrors,
+} from './helpers.ts';
 
 const project = () => test.info().project.name;
 
@@ -40,7 +48,84 @@ test('create a store with its aisle order and a food, change it, delete it', asy
 
   await row.click();
   await page.getByRole('button', { name: de.stores.delete }).click();
+  await deleteDialog(page).getByRole('button', { name: de.editor.cancel }).click();
+  await expect(deleteDialog(page)).toBeHidden();
+  await page.getByRole('button', { name: de.stores.delete }).click();
+  await confirmDelete(page, de.stores.delete);
+  await expect(page.getByRole('status').filter({ hasText: de.stores.deleted })).toBeVisible();
   await expect(page.getByRole('heading', { name: de.stores.title, level: 2 })).toBeVisible();
   await expect(row).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test('the store editor asks before leaving with unsaved changes (Q6)', async ({ page }) => {
+  await login(page);
+  await syncRecipes(page);
+  await page.goto('/laeden').then(() => page.getByRole('link', { name: de.stores.new }).click());
+  const cancel = page.getByRole('link', { name: de.editor.cancel, exact: true });
+  const field = page.getByLabel(de.stores.field.name);
+
+  // Without a change the editor lets go at once.
+  await cancel.click();
+  await expect(page).toHaveURL(new RegExp('/laeden$'));
+  await expect(leaveDialog(page)).toBeHidden();
+
+  // With a change it asks; „Weiter bearbeiten“ keeps what was typed.
+  await page.goto('/laeden').then(() => page.getByRole('link', { name: de.stores.new }).click());
+  await field.fill(`Getippt ${project()}`);
+  await cancel.click();
+  await expect(leaveDialog(page)).toBeVisible();
+  await leaveDialog(page).getByRole('button', { name: de.leave.keep }).click();
+  await expect(leaveDialog(page)).toBeHidden();
+  await expect(field).toHaveValue(`Getippt ${project()}`);
+
+  // „Verwerfen“ leaves.
+  await cancel.click();
+  await discardChanges(page);
+  await expect(page).toHaveURL(new RegExp('/laeden$'));
+});
+
+// A service worker would answer in WebKit before `page.route` sees the request.
+test.describe('conflict (Q7)', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('a conflict keeps what was typed and offers „Neu laden“; a refusal names the field (Q7)', async ({
+    page,
+  }) => {
+    const typed = `Getippt ${project()}`;
+    // Registered before the first page load, switched by `answer` (WebKit ignores a later route).
+    let answer: 'conflict' | 'invalid' = 'conflict';
+    await page.route('**/api/stores', (route) => {
+      if (route.request().method() !== 'POST') return route.continue();
+      return answer === 'conflict'
+        ? route.fulfill({ status: 409, json: { error: 'conflict', actualVersion: 3 } })
+        : route.fulfill({
+            status: 422,
+            json: {
+              error: 'invalid',
+              findings: [{ level: 'error', path: 'name', code: 'too_small' }],
+            },
+          });
+    });
+    await login(page);
+    await syncRecipes(page);
+    await page.goto('/laeden').then(() => page.getByRole('link', { name: de.stores.new }).click());
+    const field = page.getByLabel(de.stores.field.name);
+    await field.fill(typed);
+
+    await page.getByRole('button', { name: de.stores.save }).click();
+    await expect(page.getByText(de.editor.conflictItem)).toBeVisible();
+    await expect(field).toHaveValue(typed);
+
+    // „Weiter bearbeiten“ keeps the typed name.
+    await page.getByRole('button', { name: de.editor.reload }).click();
+    await leaveDialog(page).getByRole('button', { name: de.leave.keep }).click();
+    await expect(field).toHaveValue(typed);
+
+    // A 422 on the name stands at the field.
+    answer = 'invalid';
+    await page.getByRole('button', { name: de.stores.save }).click();
+    await expect(page.locator('#error-name')).toHaveText(de.findings.too_small);
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+  });
 });

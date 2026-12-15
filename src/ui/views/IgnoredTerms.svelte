@@ -10,7 +10,11 @@
   import type { Notify } from '../notice.ts';
   import { track } from '../track.ts';
 
-  let { reloadKey, notify }: { reloadKey: number; notify: Notify } = $props();
+  let {
+    reloadKey,
+    notify,
+    offline = false,
+  }: { reloadKey: number; notify: Notify; offline?: boolean } = $props();
 
   /** `undefined` until read, `null` when the server could not be reached. */
   let terms = $state<string[] | null | undefined>(undefined);
@@ -67,12 +71,12 @@
 
   {#if terms === undefined}
     <p>{de.recipes.loading}</p>
-  {:else if terms === null}
+  {:else if terms === null && !offline}
     <p class="error" role="alert">{de.errors.network}</p>
   {:else}
-    {@const list = terms}
+    {@const list = terms ?? []}
     {#if list.length === 0}
-      <p class="empty">{de.foods.ignoredEmpty}</p>
+      {#if terms !== null}<p class="empty">{de.foods.ignoredEmpty}</p>{/if}
     {:else}
       <ul class="chips">
         {#each list as term (term)}
@@ -82,7 +86,7 @@
               use:tip={de.tips.foods.ignoredRemove}
               class="secondary icon-button"
               type="button"
-              disabled={busy}
+              disabled={busy || offline}
               aria-label={`${term}: ${de.foods.ignoredRemove}`}
               onclick={() => void save(list.filter((entry) => entry !== term))}><Trash /></button
             >
@@ -97,10 +101,13 @@
         maxlength="60"
         autocomplete="off"
         aria-label={de.foods.ignoredTitle}
-        disabled={busy}
+        disabled={busy || offline}
       />
-      <button use:tip={de.tips.foods.ignoredAdd} class="secondary" type="submit" disabled={busy}
-        ><Plus />{de.foods.ignoredAdd}</button
+      <button
+        use:tip={de.tips.foods.ignoredAdd}
+        class="secondary"
+        type="submit"
+        disabled={busy || offline}><Plus />{de.foods.ignoredAdd}</button
       >
     </form>
     {#if failed}<p class="error" role="alert">{de.errors.network}</p>{/if}

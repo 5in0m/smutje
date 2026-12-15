@@ -1,6 +1,7 @@
 // Editor fields of a recipe: from the stored recipe to text fields and back to a draft (ARCHITECTURE.md §7, ADR-010).
 // Per-person recipes are stored per person; the editor shows the amounts for n persons and divides by n when saving.
 // Foods chosen in the editor go along as `foodId` and as corrections; the server matches the rest (ADR-031, F4).
+import { parseDecimal } from '../domain/model/decimal.ts';
 import type { z } from 'zod';
 import type { findingSchema } from '../domain/contract/recipes.ts';
 import { storedFoods } from '../domain/foods/assign.ts';
@@ -74,8 +75,7 @@ export function toForm(recipe: Recipe | undefined, householdPersons: number): Re
 function readNumber(text: string): number | string | undefined {
   const trimmed = text.trim();
   if (trimmed === '') return undefined;
-  const value = Number(trimmed.replace(',', '.'));
-  return Number.isFinite(value) ? value : trimmed;
+  return parseDecimal(trimmed) ?? trimmed;
 }
 
 export function splitSteps(text: string): string[] {
@@ -164,6 +164,26 @@ function applyChoices(
   return { ingredients: chosen, corrections };
 }
 
+const MAX_MINUTES = 10000;
+const MINUTE_FIELDS = [
+  ['prepMinutes', 'prep'],
+  ['cookMinutes', 'cook'],
+  ['totalMinutes', 'total'],
+] as const;
+
+/** Times that are no whole number from 0 to the limit of the schema, checked on the device (Q3). */
+function minuteProblems(form: RecipeForm): Finding[] {
+  const problems: Finding[] = [];
+  for (const [path, field] of MINUTE_FIELDS) {
+    const text = form[field].trim();
+    if (text === '') continue;
+    if (!/^\d{1,5}$/.test(text) || Number(text) > MAX_MINUTES) {
+      problems.push({ level: 'error', path, code: 'minutes-range', params: { max: MAX_MINUTES } });
+    }
+  }
+  return problems;
+}
+
 /** Builds the draft for `POST` or `PUT`; source and review notes of `base` stay. */
 export function fromForm(
   form: RecipeForm,
@@ -184,15 +204,18 @@ export function fromForm(
     source: base?.source ?? { kind: 'editor' },
     reviewNotes: base?.reviewNotes ?? [],
   };
+  const problems = minuteProblems(form);
   if (form.basisKind === 'person') {
     const persons = Number(form.persons.trim());
     if (!Number.isInteger(persons) || persons < 1 || persons > 100) {
-      return { ok: false, findings: [{ level: 'error', path: 'sourceServings', code: 'other' }] };
+      problems.unshift({ level: 'error', path: 'sourceServings', code: 'persons-range' });
     }
+    if (problems.length > 0) return { ok: false, findings: problems };
     draft['basis'] = { kind: 'person' };
     draft['sourceServings'] = persons;
     draft['ingredients'] = divideIngredients(ingredients, persons);
   } else {
+    if (problems.length > 0) return { ok: false, findings: problems };
     draft['basis'] = {
       kind: 'fixed',
       amount: readNumber(form.fixedAmount),
@@ -243,6 +266,9 @@ export function fieldOf(path: string): FormField {
 }
 
 export function findingText(finding: Finding): string {
+  // Same texts as in the plan dialog (Q3): one sentence for the same mistake.
+  if (finding.code === 'persons-range') return de.plan.personsInvalid;
+  if (finding.code === 'minutes-range') return fill(de.editor.minutesInvalid, finding.params ?? {});
   const texts: Readonly<Record<string, string>> = de.findings;
   const text = Object.hasOwn(texts, finding.code) ? texts[finding.code] : undefined;
   return fill(text ?? de.findings.other, finding.params ?? {});

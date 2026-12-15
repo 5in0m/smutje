@@ -456,6 +456,7 @@ export const keepStockSchema = z
     unit: unitSchema.optional(),
   })
   .refine((k) => (k.min === undefined) === (k.unit === undefined), { error: 'keep-min-unit' });
+export type WeekView = z.infer<typeof settingsSchema>['weekView'];
 export type KeepStock = z.infer<typeof keepStockSchema>;
 
 /** Count units that convert to grams over a food's measures (P38, ADR-057). */
@@ -607,6 +608,8 @@ const uniqueIds = (list: readonly { id: string }[]) => unique(list.map((o) => o.
 export const settingsSchema = z.strictObject({
   meals: z.array(mealSchema).min(1).max(6).refine(uniqueIds, { error: 'duplicate-id' }),
   weekStart: z.number().int().min(1).max(7),
+  // Where the week view starts: today or on weekStart (W2).
+  weekView: z.enum(['today', 'weekStart']).default('today'),
   soonDays: z.number().int().min(0).max(30),
   locations: z.array(namedOption).min(1).max(20).refine(uniqueIds, { error: 'duplicate-id' }),
   aiMonthlyBudgetEur: z.number().min(0).max(100),

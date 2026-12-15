@@ -2,33 +2,40 @@
 <script lang="ts">
   import { tip } from '../tip.ts';
   import Undo from '../icons/Undo.svelte';
-  import type { PlanWeights } from '../../domain/model/schema.ts';
   import { de } from '../i18n/de.ts';
-  import { SHOWN_WEIGHTS } from '../settings-household.ts';
+  import { SHOWN_WEIGHTS, type WeightsForm } from '../settings-household.ts';
 
   let {
     weights = $bindable(),
     disabled,
     onReset,
-  }: { weights: PlanWeights; disabled: boolean; onReset: () => void } = $props();
+    errors,
+  }: {
+    weights: WeightsForm;
+    disabled: boolean;
+    onReset: () => void;
+    /** Texts at the fields, by path (`planWeights.tooSoon`). */
+    errors: Record<string, string>;
+  } = $props();
 </script>
 
 <fieldset>
   <legend>{de.settings.weights}</legend>
   <p class="help">{de.settings.weightsHint}</p>
   <div class="grid">
-    {#each SHOWN_WEIGHTS as [key, max] (key)}
+    {#each SHOWN_WEIGHTS as [key] (key)}
+      {@const error = errors[`planWeights.${key}`]}
       <label>
         {de.settings.weight[key]}
         <input
-          type="number"
-          min="0"
-          {max}
-          step="1"
+          type="text"
+          inputmode="decimal"
           name={`weight-${key}`}
           bind:value={weights[key]}
+          aria-invalid={error ? 'true' : undefined}
           {disabled}
         />
+        {#if error}<span class="error" role="alert">{error}</span>{/if}
       </label>
     {/each}
   </div>
@@ -74,6 +81,10 @@
     font-weight: 600;
   }
   label input {
+    font-weight: normal;
+  }
+  .error {
+    color: var(--danger);
     font-weight: normal;
   }
   button {

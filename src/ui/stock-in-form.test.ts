@@ -9,6 +9,7 @@ import {
   packTextOf,
   scanMessage,
   sendText,
+  fillProblems,
   unsentText,
   withBestBefore,
   withNewFill,
@@ -106,6 +107,11 @@ describe('new product lines (K4)', () => {
       withNewFill(withNewFill(fresh, '750', 'ml'), 'x', 'ml').newProduct?.pack,
     ).toBeUndefined();
     expect(withNewFill(fresh, '0', 'ml').newProduct?.pack).toBeUndefined();
+    expect(withNewFill(fresh, '1.000', 'g').newProduct?.pack).toEqual({ amount: 1000, unit: 'g' });
+    expect(fillProblems([withNewFill(fresh, 'x', 'g')], { [fresh.eventId]: 'x' })).toEqual({
+      [fresh.eventId]: de.findings.amount,
+    });
+    expect(fillProblems([fresh], { [fresh.eventId]: '' })).toEqual({});
   });
 
   it('takes name, fill and food of a lookup (V13)', () => {

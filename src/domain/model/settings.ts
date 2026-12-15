@@ -26,6 +26,7 @@ export const defaultSettings: Settings = {
     },
   ],
   weekStart: 1,
+  weekView: 'today',
   soonDays: 3,
   locations: [
     { id: 'kuehlschrank', name: 'Kühlschrank' },

@@ -2,6 +2,7 @@
 import type { BasketLine } from '../domain/model/basket.ts';
 import type { Food, PantryItem } from '../domain/model/schema.ts';
 import type { StocktakeRequest } from '../domain/model/stocktake.ts';
+import { parseDecimal } from '../domain/model/decimal.ts';
 import { showsBestBefore } from './pantry-form.ts';
 
 export interface StocktakeRow {
@@ -24,18 +25,27 @@ export function rowsOf(items: readonly PantryItem[], locationId: string): Stockt
     }));
 }
 
-/** Ticked rows with the amount and date as typed (no date for household articles, D2); an amount that does not read is left out. */
+/** The request and the ids of ticked rows whose typed amount is no number above 0 (Q3); nothing may be sent while there are some. */
+export interface StocktakeBody {
+  request: StocktakeRequest;
+  invalid: string[];
+}
+
+/** Ticked rows with the amount and date as typed (no date for household articles, D2). */
 export function requestOf(
   locationId: string,
   rows: readonly StocktakeRow[],
   added: readonly BasketLine[],
   foods: readonly Pick<Food, 'id' | 'household'>[] = [],
-): StocktakeRequest {
+): StocktakeBody {
+  const invalid: string[] = [];
   const kept = rows
     .filter((row) => row.kept)
     .map((row) => {
-      const value = Number(row.amount.trim().replace(',', '.'));
-      const amount = row.amount.trim() !== '' && Number.isFinite(value) && value > 0;
+      const value = parseDecimal(row.amount);
+      if (row.amount.trim() !== '' && (value === undefined || value <= 0))
+        invalid.push(row.item.id);
+      const amount = value !== undefined && value > 0;
       return {
         id: row.item.id,
         ...(amount ? { amount: value } : {}),
@@ -45,7 +55,7 @@ export function requestOf(
           : { bestBefore: row.bestBefore }),
       };
     });
-  return { locationId, kept, added: [...added] };
+  return { request: { locationId, kept, added: [...added] }, invalid };
 }
 
 const KEY = 'smutje.stocktake.done';

@@ -239,7 +239,7 @@ describe('settings', () => {
   it('needs at least one household person', () => {
     const result = validate(settingsSchema, { ...defaultSettings, householdPersons: 0 });
     expect(result.findings).toContainEqual(
-      expect.objectContaining({ path: 'householdPersons', code: 'too_small' }),
+      expect.objectContaining({ path: 'householdPersons', code: 'too_small_number' }),
     );
   });
 });

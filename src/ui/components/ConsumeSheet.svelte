@@ -78,7 +78,7 @@
     event.preventDefault();
     const choice = leftUnit === undefined ? undefined : leftChoice(leftText, leftUnit);
     if (choice === undefined) {
-      message = de.consume.invalid;
+      message = de.findings.amount;
       return;
     }
     await send(choice);
@@ -164,7 +164,7 @@
       >
     </form>
   {/if}
-  {#if message}<p class="message" role="status">{message}</p>{/if}
+  {#if message}<p class="message" role="alert">{message}</p>{/if}
   <div class="button-row">
     <button use:tip={de.tips.common.cancel} class="secondary" type="button" onclick={close}
       ><Close />{de.consume.cancel}</button

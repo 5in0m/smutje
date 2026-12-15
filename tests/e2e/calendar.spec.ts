@@ -4,7 +4,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { monthGrid } from '../../src/domain/calendar/month.ts';
 import { addDays, weekdayOf } from '../../src/domain/model/week.ts';
 import { de } from '../../src/ui/i18n/de.ts';
-import { createPlanEntry, login, syncPlan, watchErrors } from './helpers.ts';
+import { confirmDelete, createPlanEntry, login, syncPlan, watchErrors } from './helpers.ts';
 
 const project = () => test.info().project.name;
 const PROJECTS = ['chrome', 'firefox', 'safari', 'tablet', 'phone-safari', 'phone-chrome'];
@@ -104,6 +104,7 @@ test('a weekly shopping trip in week and month, skip one date, undo, delete all'
 
   await tripButton(page, next, title).click();
   await dialog(page).getByRole('button', { name: de.trip.deleteAll }).click();
+  await confirmDelete(page, de.trip.delete);
   await expect(page.getByRole('status').filter({ hasText: de.trip.deleted })).toBeVisible();
   await expect(tripButton(page, next, title)).toHaveCount(0);
   expect(errors).toEqual([]);

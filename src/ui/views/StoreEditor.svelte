@@ -3,8 +3,10 @@
   import { tip } from '../tip.ts';
   import LoadFailed from '../components/LoadFailed.svelte';
   import Trash from '../icons/Trash.svelte';
+  import ConfirmDialog from '../components/ConfirmDialog.svelte';
   import Close from '../icons/Close.svelte';
   import Check from '../icons/Check.svelte';
+  import Sync from '../icons/Sync.svelte';
   import { untrack } from 'svelte';
   import {
     conflictResponse,
@@ -16,12 +18,13 @@
   import { aisleOrderOf } from '../../domain/model/stores.ts';
   import type { SyncArea } from '../../domain/offline/news.ts';
   import { getJson, sendJson } from '../api/client.ts';
-  import { de } from '../i18n/de.ts';
+  import { de, fill } from '../i18n/de.ts';
   import type { LocalStore } from '../local/store.ts';
   import type { Notify } from '../notice.ts';
   import { readRecipeSnapshot } from '../offline/recipes-local.ts';
   import type { PullResult } from '../offline/sync.ts';
-  import { chosenFoods, foodMatches, moveAisle } from '../store-form.ts';
+  import { chosenFoods, foodMatches, moveAisle, storeFindings } from '../store-form.ts';
+  import { isDirty, setLeaveGuard, askLeave } from '../leave-guard.ts';
 
   let {
     id,
@@ -48,8 +51,23 @@
   let query = $state('');
   let nameError = $state('');
   let message = $state('');
-  let changed = $state(false);
+  let conflict = $state(false);
   let busy = $state(false);
+
+  /** The form as loaded or last saved; typed changes differ from it (ADR-070). */
+  let saved = $state<unknown>(undefined);
+  const snapshot = (): unknown => ({
+    name,
+    aisles: $state.snapshot(aisles),
+    foodIds: $state.snapshot(foodIds),
+  });
+  const dirty = $derived(status === 'ready' && isDirty(saved, snapshot()));
+  $effect(() => {
+    setLeaveGuard(dirty ? askLeave : undefined);
+  });
+  $effect(() => () => {
+    setLeaveGuard(undefined);
+  });
 
   const matches = $derived(foodMatches(foods, query, foodIds));
   const chosen = $derived(chosenFoods(foods, foodIds));
@@ -74,6 +92,7 @@
     foods = (await readRecipeSnapshot(store))?.foods ?? [];
     if (id === undefined) {
       status = 'ready';
+      saved = snapshot();
       return;
     }
     const result = await getJson('/api/stores', storeListResponse);
@@ -91,6 +110,7 @@
     foodIds = [...found.store.foodIds];
     version = found.version;
     status = 'ready';
+    saved = snapshot();
   }
 
   $effect(() => {
@@ -105,6 +125,7 @@
   async function done(text: string, tx: number | null): Promise<void> {
     notify(text, tx, 'shopping');
     await onPull('shopping');
+    setLeaveGuard(undefined);
     navigate('/laeden');
   }
 
@@ -112,12 +133,12 @@
     event.preventDefault();
     nameError = '';
     message = '';
+    conflict = false;
     if (name.trim() === '') {
       nameError = de.findings.too_small;
       return;
     }
     busy = true;
-    changed = false;
     const body = { name: name.trim(), aisleOrder: aisles, foodIds };
     const result =
       id === undefined
@@ -130,25 +151,38 @@
           );
     busy = false;
     if (result.ok) await done(de.undo.saved, result.value.tx);
-    else await failed(result.status, result.body);
+    else failed(result.status, result.body);
   }
+
+  let deleteDialog = $state<{ ask: () => Promise<boolean> }>();
 
   async function remove(): Promise<void> {
     if (id === undefined) return;
+    if (!(await deleteDialog?.ask())) return;
     busy = true;
     const path = `/api/stores/${encodeURIComponent(id)}?version=${String(version)}`;
     const result = await sendJson('DELETE', path, undefined, writeResponse);
     busy = false;
-    if (result.ok) await done(de.undo.saved, result.value.tx);
-    else await failed(result.status, result.body);
+    if (result.ok) await done(de.stores.deleted, result.value.tx);
+    else failed(result.status, result.body);
   }
 
-  async function failed(code: number, body: unknown): Promise<void> {
-    if (code === 422 && invalidResponse.safeParse(body).success) {
-      message = de.findings.other;
+  /** After a conflict the copy on the device is outdated: take the shopping list again, then read the store. */
+  async function reloadFromServer(): Promise<void> {
+    if (dirty && !(await askLeave())) return;
+    conflict = false;
+    await onPull('shopping');
+    await load();
+  }
+
+  function failed(code: number, body: unknown): void {
+    const invalid = invalidResponse.safeParse(body);
+    if (code === 422 && invalid.success) {
+      const texts = storeFindings(invalid.data.findings);
+      nameError = texts.name ?? '';
+      message = texts.general ?? '';
     } else if (code === 409 && conflictResponse.safeParse(body).success) {
-      await load();
-      changed = true;
+      conflict = true;
     } else if (code === 404) {
       status = 'missing';
     } else {
@@ -160,7 +194,6 @@
 <section aria-labelledby="store-editor-title" class="page">
   <h2 id="store-editor-title">{id === undefined ? de.stores.new : de.stores.title}</h2>
 
-  {#if changed}<p class="notice" role="status">{de.editor.changedElsewhere}</p>{/if}
   {#if offline}<p class="message" role="status">{de.pantry.needOnline}</p>{/if}
 
   {#if loadFailed}
@@ -260,6 +293,17 @@
       </fieldset>
 
       {#if message}<p class="message" role="alert">{message}</p>{/if}
+      {#if conflict}
+        <div class="message" role="alert">
+          <p>{de.editor.conflictItem}</p>
+          <button
+            use:tip={de.tips.recipes.reload}
+            class="secondary"
+            type="button"
+            onclick={reloadFromServer}><Sync />{de.editor.reload}</button
+          >
+        </div>
+      {/if}
 
       <div class="button-row">
         <button
@@ -286,6 +330,16 @@
     </form>
   {/if}
 </section>
+
+<ConfirmDialog
+  bind:this={deleteDialog}
+  text={fill(de.confirm.delete, { name: name.trim() })}
+  confirm={de.stores.delete}
+  confirmTip={de.tips.confirmDelete.yes}
+  cancel={de.editor.cancel}
+  cancelTip={de.tips.confirmDelete.no}
+  danger
+/>
 
 <style>
   form {
@@ -351,11 +405,6 @@
   .message {
     color: var(--danger);
     font-weight: 600;
-  }
-  .notice {
-    padding: 0.5rem 1rem;
-    border-left: 4px solid var(--accent);
-    background: var(--surface);
   }
   .empty {
     color: var(--muted);

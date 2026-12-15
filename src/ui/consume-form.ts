@@ -1,6 +1,7 @@
 // „Verbraucht“ / „Weggeworfen“ sheet: which choices an item offers, the amount typed, the text of a refusal (ARCHITECTURE.md §8, ADR-011).
 import { z } from 'zod';
 import type { consumeChoiceSchema } from '../domain/contract/consume.ts';
+import { parseDecimal } from '../domain/model/decimal.ts';
 import { packUnitOf, stockView } from '../domain/model/package.ts';
 import type { PantryItem, Product } from '../domain/model/schema.ts';
 import { unitFamily, type UnitCode } from '../domain/model/units.ts';
@@ -30,10 +31,8 @@ export function unitChoices(unit: UnitCode | undefined): UnitCode[] {
 
 /** The amount left as typed ("0,3" or "0.3"); `undefined` unless it is a number above 0 up to 100 000. */
 export function leftChoice(text: string, unit: UnitCode): ConsumeChoiceBody | undefined {
-  const value = Number(text.trim().replace(',', '.'));
-  if (text.trim() === '' || !Number.isFinite(value) || value <= 0 || value > 100_000) {
-    return undefined;
-  }
+  const value = parseDecimal(text);
+  if (value === undefined || value <= 0 || value > 100_000) return undefined;
   return { kind: 'left', amount: value, unit };
 }
 
@@ -44,7 +43,7 @@ export function consumeProblem(body: unknown): string {
   const refusal = refusalSchema.safeParse(body);
   return refusal.success && refusal.data.findings.some((finding) => finding.code === 'too-much')
     ? de.consume.tooMuch
-    : de.consume.invalid;
+    : de.findings.amount;
 }
 
 /** „1 Flasche“ for an item that reads in packs with at least one whole pack; `fillOpen`: the fractions then count for the open pack. */

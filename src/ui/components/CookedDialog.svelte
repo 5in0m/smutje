@@ -190,7 +190,7 @@
   async function confirmPrepared(takes: { pantryItemId: string; take: number }[]): Promise<void> {
     const portions = Number(portionsText.trim());
     if (!Number.isInteger(portions) || portions < 1 || portions > 50) {
-      message = de.cook.invalid;
+      message = de.findings.amount;
       return;
     }
     message = '';
@@ -219,7 +219,7 @@
     event.preventDefault();
     const takes = takesOf(rows);
     if (takes === undefined) {
-      message = de.cook.invalid;
+      message = de.findings.amount;
       return;
     }
     if (preparing) {
@@ -228,7 +228,7 @@
     }
     const portions = leftoverPortionsOf(keepLeftover, leftoverText);
     if (portions === undefined) {
-      message = de.cook.invalid;
+      message = de.findings.amount;
       return;
     }
     message = '';

@@ -1,4 +1,5 @@
 // Reads free-text ingredient lines such as "1 ½ EL Öl" into ingredients (ARCHITECTURE.md §6, ADR-010).
+import { DECIMAL_PATTERN, parseDecimal } from '../model/decimal.ts';
 import type { Ingredient } from '../model/schema.ts';
 import type { UnitCode } from '../model/units.ts';
 
@@ -60,6 +61,8 @@ interface Quantity {
   rest: string;
 }
 
+const DECIMAL_START = new RegExp(`^(?!\\d+/\\d)(?:${DECIMAL_PATTERN})`);
+
 /** Reads one quantity at the start of `text`; mixed numbers first, plain decimals last. */
 function readQuantity(text: string): Quantity | undefined {
   const mixedChar = new RegExp(`^(\\d+)\\s*(${FRACTION_CLASS})`).exec(text);
@@ -83,9 +86,10 @@ function readQuantity(text: string): Quantity | undefined {
   if (char?.[1] !== undefined) {
     return { value: FRACTION_CHARS[char[1]] ?? 0, rest: text.slice(1) };
   }
-  const decimal = /^(?!\d+\/\d)\d+(?:[.,]\d+)?/.exec(text);
-  if (decimal !== null) {
-    return { value: Number(decimal[0].replace(',', '.')), rest: text.slice(decimal[0].length) };
+  const decimal = DECIMAL_START.exec(text);
+  const value = decimal === null ? undefined : parseDecimal(decimal[0]);
+  if (decimal !== null && value !== undefined) {
+    return { value, rest: text.slice(decimal[0].length) };
   }
   return undefined;
 }

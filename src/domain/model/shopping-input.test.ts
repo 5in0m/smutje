@@ -18,6 +18,8 @@ const CASES: readonly (readonly [string, ShoppingInput])[] = [
   ['Eier 6', { name: 'Eier', amount: 6 }],
   // Known limit: a number in front of a name always counts as the amount.
   ['7 Up', { name: 'Up', amount: 7 }],
+  ['Mehl 1.000 g', { name: 'Mehl', amount: 1000, unit: 'g' }],
+  ['1.000 g Mehl', { name: 'Mehl', amount: 1000, unit: 'g' }],
 ];
 
 describe('splitShoppingText', () => {
@@ -32,6 +34,7 @@ describe('parseAmountField (E17)', () => {
     ['500 g', { amount: 500, unit: 'g' }],
     ['2', { amount: 2, unit: null }],
     ['1,5 l', { amount: 1.5, unit: 'l' }],
+    ['1.000 g', { amount: 1000, unit: 'g' }],
     ['Mehl', undefined],
     ['500 g Mehl', undefined],
   ] as const)('%j', (value, expected) => {

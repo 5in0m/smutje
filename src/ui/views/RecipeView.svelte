@@ -194,6 +194,8 @@
 
   /** Which note is open: the one of a step, the kitchen notes, or none (N1, ADR-020). */
   let noteOpen = $state<{ step: number } | 'kitchen' | undefined>(undefined);
+  /** Why the last save of a note failed; shown in the open dialog (Q8). */
+  let noteMessage = $state<string | undefined>(undefined);
 
   /** Saves the notes of the recipe and takes the answer into the copy on the device. */
   async function saveNote(text: string): Promise<void> {
@@ -213,12 +215,14 @@
       writeResponse,
     );
     busy = false;
-    noteOpen = undefined;
     if (!result.ok) {
-      message = result.status === 409 ? de.editor.conflict : de.errors.network;
-      await load(false);
+      // The dialog stays open with the text; after a conflict the recipe is taken again for the next try.
+      noteMessage = result.status === 409 ? de.editor.conflict : de.errors.network;
+      if (result.status === 409) await load(false);
       return;
     }
+    noteMessage = undefined;
+    noteOpen = undefined;
     const saved: Recipe = {
       ...withoutNotes(current),
       ...(stepNotes.length > 0 ? { stepNotes } : {}),
@@ -563,8 +567,12 @@
         : (noteOf(recipe.stepNotes, noteOpen.step) ?? '')}
       max={noteOpen === 'kitchen' ? KITCHEN_NOTES_MAX : 2000}
       {busy}
+      message={noteMessage}
       onSave={saveNote}
-      onClose={() => (noteOpen = undefined)}
+      onClose={() => {
+        noteOpen = undefined;
+        noteMessage = undefined;
+      }}
     />
   {/if}
 

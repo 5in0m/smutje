@@ -54,6 +54,23 @@ describe('updateHouseholdSettings', () => {
     expect(getHouseholdSettings(store).settings.frozenDays).toBe(90);
   });
 
+  it('saves weekView and keeps the stored one when a save sends none (W2)', () => {
+    expect(getHouseholdSettings(store).settings.weekView).toBe('today');
+    const first = updateHouseholdSettings(store, ctx, {
+      version: null,
+      settings: { ...getHouseholdSettings(store).settings, weekView: 'weekStart' },
+    });
+    expect(first.ok).toBe(true);
+    const without = { ...getHouseholdSettings(store).settings };
+    delete without.weekView;
+    const second = updateHouseholdSettings(store, ctx, {
+      version: getHouseholdSettings(store).version,
+      settings: without,
+    });
+    expect(second.ok).toBe(true);
+    expect(getHouseholdSettings(store).settings.weekView).toBe('weekStart');
+  });
+
   it('creates the document on the first save with version null', () => {
     const result = save({ ...household, householdPersons: 3 }, null);
     expect(result).toMatchObject({ ok: true, value: { version: 1 } });
@@ -210,7 +227,7 @@ describe('updateHouseholdSettings', () => {
     expect(result).toMatchObject({
       ok: false,
       reason: 'invalid',
-      findings: [{ path: 'householdPersons', code: 'too_small' }],
+      findings: [{ path: 'householdPersons', code: 'too_small_number' }],
     });
   });
 

@@ -23,6 +23,14 @@ describe('validate', () => {
     ]);
   });
 
+  it('gives a number under the minimum its own code, a string keeps too_small (Q3)', () => {
+    const rule = z.strictObject({ n: z.number().min(1), s: z.string().min(1) });
+    expect(validate(rule, { n: 0, s: '' }).findings).toEqual([
+      { level: 'error', path: 'n', code: 'too_small_number', params: { limit: 1 } },
+      { level: 'error', path: 's', code: 'too_small', params: { limit: 1 } },
+    ]);
+  });
+
   it('uses the zod code for other errors and an empty path for the root', () => {
     const result = validate(schema, { name: 'ab', list: [], kind: 'c', extra: 1 });
     expect(result.findings).toEqual(

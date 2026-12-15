@@ -1,7 +1,9 @@
 // Form of a plan entry and labels of the week: recipe by title or free text, persons, multiple, day and meal, time, minutes and who eats (M1); dates in German (ADR-008, ADR-017).
+import { parseDecimal } from '../domain/model/decimal.ts';
 import { entryDefaults } from '../domain/model/meal-time.ts';
 import type { Meal, PlanEntry, Recipe } from '../domain/model/schema.ts';
 import { de, fill } from './i18n/de.ts';
+import { findingText, type Finding } from './recipe-form.ts';
 
 export interface PlanForm {
   /** Title of the chosen recipe, as typed or picked from the list; empty for free text. */
@@ -107,7 +109,7 @@ export function fromPlanForm(
     errors.persons = de.plan.personsInvalid;
   }
   const rawMultiple = form.multiple.trim();
-  const multiple = Number(rawMultiple.replace(',', '.'));
+  const multiple = parseDecimal(rawMultiple) ?? Number.NaN;
   const withMultiple = isFixed(recipe) && rawMultiple !== '';
   if (withMultiple && (!DECIMAL.test(rawMultiple) || multiple < 0.25 || multiple > 20)) {
     errors.multiple = de.plan.multipleInvalid;
@@ -172,3 +174,26 @@ export const dayLabel = (date: string): string => dayFormat.format(utc(date));
 /** „16.–22. November 2026“ */
 export const weekLabel = (first: string, last: string): string =>
   rangeFormat.formatRange(utc(first), utc(last));
+
+/**
+ * The texts of a refused plan entry per field: `recipeId` and `personIds` have their own wording,
+ * `persons`, `multiple`, `time` and `minutes` the text of the finding, anything else is one general line (Q8).
+ */
+export function planFindings(findings: readonly Finding[]): Partial<Record<PlanField, string>> {
+  const result: Partial<Record<PlanField, string>> = {};
+  for (const finding of findings) {
+    const head = finding.path.split('.')[0] ?? '';
+    const [field, text]: [PlanField, string] =
+      head === 'recipeId'
+        ? ['recipe', de.plan.unknownRecipe]
+        : head === 'personIds'
+          ? ['people', de.plan.unknownPerson]
+          : head === 'persons' || head === 'multiple' || head === 'time' || head === 'minutes'
+            ? [head, findingText(finding)]
+            : ['general', de.findings.other];
+    const before = result[field];
+    if (before === undefined) result[field] = text;
+    else if (!before.includes(text)) result[field] = `${before} ${text}`;
+  }
+  return result;
+}

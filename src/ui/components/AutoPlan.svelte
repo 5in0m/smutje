@@ -11,7 +11,7 @@
     type ProposalSummary,
   } from '../../domain/contract/proposals.ts';
   import type { PlanEntry, Settings } from '../../domain/model/schema.ts';
-  import { addDays, weekDays } from '../../domain/model/week.ts';
+  import { addDays, viewDays } from '../../domain/model/week.ts';
   import type { SyncArea } from '../../domain/offline/news.ts';
   import { getJson, sendJson } from '../api/client.ts';
   import { de, fill } from '../i18n/de.ts';
@@ -54,7 +54,12 @@
 
   const thisWeek = $derived(weekPlaces(days, now, settings, entries));
   const nextWeek = $derived(
-    weekPlaces(weekDays(addDays(days[0] ?? now, 7), settings.weekStart), now, settings, entries),
+    weekPlaces(
+      viewDays(addDays(days[0] ?? now, 7), settings.weekView, settings.weekStart),
+      now,
+      settings,
+      entries,
+    ),
   );
 
   async function loadWaiting(): Promise<void> {

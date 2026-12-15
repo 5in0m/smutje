@@ -1,5 +1,6 @@
 <!-- „Als Datei“ in the head of „Plan“: dialog with range (this week, this month, from–to), categories, details and alarm; „Herunterladen“ is a link to the .ics file of the server; only with connection (T2, ADR-023). -->
 <script lang="ts">
+  import type { WeekView } from '../../domain/model/schema.ts';
   import type { CalendarOptions } from '../../domain/calendar/options.ts';
   import {
     defaultCalendarOptions,
@@ -17,11 +18,13 @@
   let {
     date,
     weekStart,
+    weekView,
     offline,
   }: {
     /** A day of the week or month shown. */
     date: string;
     weekStart: number;
+    weekView: WeekView;
     offline: boolean;
   } = $props();
 
@@ -34,7 +37,9 @@
   let to = $state('');
   let options = $state<CalendarOptions>(defaultCalendarOptions());
 
-  const range = $derived(kind === 'custom' ? { from, to } : rangeOf(kind, date, weekStart));
+  const range = $derived(
+    kind === 'custom' ? { from, to } : rangeOf(kind, date, weekStart, weekView),
+  );
   const days = $derived(rangeDays(range.from, range.to));
   const tooLong = $derived(days > MAX_EXPORT_DAYS);
   const ready = $derived(
@@ -42,7 +47,7 @@
   );
 
   function open(): void {
-    const week = rangeOf('week', date, weekStart);
+    const week = rangeOf('week', date, weekStart, weekView);
     from = week.from;
     to = week.to;
     dialog?.showModal();

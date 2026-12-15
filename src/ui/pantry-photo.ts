@@ -1,10 +1,11 @@
-// Photos at pantry items in the browser: shrinking (1024 px, JPEG 0.8), the message for a refused photo and taking over a suggestion of „Was ist das?“ (ADR-038).
+// Photos at pantry items in the browser: shrinking (1024 px, JPEG 0.8), the message for a refused photo and taking over a suggestion of „Was ist das?“ into empty fields only (ADR-038, Q5).
 import type { PantryTextItem } from '../domain/contract/pantry.ts';
 import { MAX_PHOTO_SIDE } from '../domain/model/photo.ts';
-import type { Food } from '../domain/model/schema.ts';
+import type { Food, Product } from '../domain/model/schema.ts';
 import { de } from './i18n/de.ts';
 import { shrinkPhoto } from './import-photo.ts';
 import type { PantryForm } from './pantry-form.ts';
+import { packStateOf, type PackState } from './pantry-packs.ts';
 
 export const PANTRY_PHOTO_QUALITY = 0.8;
 
@@ -21,8 +22,9 @@ export function photoErrorText(status: number, body: unknown): string {
 }
 
 /**
- * The form with a suggestion taken over: name, food, amount and unit; the location follows the food
- * only while the user has not picked one.
+ * The form with a suggestion taken over: name, food, amount and unit, each only where the form has
+ * nothing yet (amount and unit together: only without amount); the location follows the food only
+ * while the user has not picked one.
  */
 export function withSuggestion(
   form: PantryForm,
@@ -31,12 +33,36 @@ export function withSuggestion(
   locationChosen: boolean,
 ): PantryForm {
   const food = foods.find((entry) => entry.id === item.foodId);
+  const amountEmpty = form.amount.trim() === '';
   return {
     ...form,
-    name: item.name,
-    food: food?.name ?? '',
-    amount: item.amount === undefined ? '' : String(item.amount).replace('.', ','),
-    unit: item.unit ?? '',
+    name: form.name.trim() === '' ? item.name : form.name,
+    food: form.food.trim() === '' ? (food?.name ?? '') : form.food,
+    amount: amountEmpty
+      ? item.amount === undefined
+        ? ''
+        : String(item.amount).replace('.', ',')
+      : form.amount,
+    unit: amountEmpty ? (item.unit ?? '') : form.unit,
     locationId: locationChosen ? form.locationId : item.locationId,
   };
+}
+
+/**
+ * A suggestion taken over with a chosen product: an amount that came from the suggestion is shown in
+ * packs again (500 g packs, suggestion 1 kg: two packs); an amount typed before stays as it is.
+ * `form.amount` must already hold the packs counted so far (`flushPacks`).
+ */
+export function applySuggestion(
+  form: PantryForm,
+  packState: PackState | undefined,
+  item: PantryTextItem,
+  foods: readonly Food[],
+  locationChosen: boolean,
+  product: Product | undefined,
+): { form: PantryForm; packState: PackState | undefined } {
+  const next = withSuggestion(form, item, foods, locationChosen);
+  const fromSuggestion = form.amount.trim() === '' && next.amount !== '';
+  if (product === undefined || !fromSuggestion) return { form: next, packState };
+  return { form: next, packState: packStateOf(next.amount, next.unit, product) };
 }

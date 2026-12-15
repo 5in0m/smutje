@@ -58,13 +58,16 @@
     copied = false;
   }
 
+  /** Empty name on submit: the message stands at the field, nothing is sent (Q9). */
+  let nameEmpty = $state(false);
+
   async function create(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     const wanted = login.trim().toLowerCase();
-    if (!LOGIN_PATTERN.test(wanted)) {
-      message = { text: de.errors.loginInvalid, ok: false };
-      return;
-    }
+    nameEmpty = name.trim() === '';
+    const loginBad = !LOGIN_PATTERN.test(wanted);
+    if (loginBad) message = { text: de.errors.loginInvalid, ok: false };
+    if (loginBad || nameEmpty) return;
     start();
     const result = await sendJson(
       'POST',
@@ -268,13 +271,13 @@
         name="name"
         maxlength="60"
         autocomplete="off"
+        oninput={() => (nameEmpty = false)}
+        aria-invalid={nameEmpty ? 'true' : undefined}
+        aria-describedby={nameEmpty ? 'account-name-error' : undefined}
       />
+      {#if nameEmpty}<p id="account-name-error" class="error">{de.findings.too_small}</p>{/if}
       <div class="button-row">
-        <button
-          use:tip={de.tips.settings.createAccount}
-          type="submit"
-          class="primary"
-          disabled={disabled || login.trim() === '' || name.trim() === ''}
+        <button use:tip={de.tips.settings.createAccount} type="submit" class="primary" {disabled}
           ><Plus />
           {de.accounts.create}
         </button>

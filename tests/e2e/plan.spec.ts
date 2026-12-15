@@ -5,10 +5,12 @@ import { addDays, weekDays } from '../../src/domain/model/week.ts';
 import { de, fill } from '../../src/ui/i18n/de.ts';
 import { dayLabel } from '../../src/ui/plan-form.ts';
 import {
+  confirmDelete,
   createPlanEntry,
   createRecipe,
   dayInBrowser,
   entrySettings,
+  leaveDialog,
   login,
   meatRecipe,
   ownWeek,
@@ -92,6 +94,7 @@ test('plan a recipe on Tuesday evening, change persons, move, delete and undo', 
 
   await entrySettings(moved, title).click();
   await dialog(page).getByRole('button', { name: de.plan.delete }).click();
+  await confirmDelete(page, de.plan.delete);
   await expect(page.getByRole('status').filter({ hasText: de.plan.deleted })).toBeVisible();
   await expect(moved).toHaveCount(0);
   await page.getByRole('status').getByRole('button', { name: de.undo.undo }).click();
@@ -116,6 +119,20 @@ test('plan a recipe on Tuesday evening, change persons, move, delete and undo', 
     await expect(entryIn(page, THURSDAY, 'abend', title)).toBeVisible();
   }
   expect(errors).toEqual([]);
+});
+
+test('the week view starts today and the next week 7 days later (W2)', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2031-03-05T12:00:00')); // a Wednesday
+  await login(page);
+  await page.goto('/plan');
+  await expect(page.getByRole('heading', { name: dayLabel('2031-03-05') })).toBeVisible();
+  await expect(page.getByRole('heading', { name: dayLabel('2031-03-11') })).toBeVisible();
+  await expect(page.getByRole('heading', { name: dayLabel('2031-03-04') })).toHaveCount(0);
+  await expect(page.locator('[data-day]').first()).toHaveAttribute('data-day', '2031-03-05');
+  await expect(page.locator('[data-day]').last()).toHaveAttribute('data-day', '2031-03-11');
+  await page.getByRole('link', { name: de.plan.nextWeek }).click();
+  await expect(page.locator('[data-day]').first()).toHaveAttribute('data-day', '2031-03-12');
+  await expect(page.getByRole('heading', { name: dayLabel('2031-03-12') })).toBeVisible();
 });
 
 test('Heute shows what is planned for today', async ({ page }) => {
@@ -276,4 +293,74 @@ test('the week balance counts two meat dishes and stays without network (M8)', a
     )
     .toBe(true);
   expect(errors).toEqual([]);
+});
+
+// A service worker would answer in WebKit before `page.route` sees the request.
+test.describe('dialog (Q8)', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('Esc and „Abbrechen“ ask when something was typed; a conflict and a refusal keep the dialog (Q8)', async ({
+    page,
+  }) => {
+    const title = `Q8-Eintrag-${project()}`;
+    let refuse: 'conflict' | 'invalid' | undefined;
+    // Registered before the first page load (WebKit ignores a later route).
+    await page.route('**/api/plan/*', (route) => {
+      if (route.request().method() !== 'PUT' || refuse === undefined) return route.continue();
+      return refuse === 'conflict'
+        ? route.fulfill({ status: 409, json: { error: 'conflict', actualVersion: 3 } })
+        : route.fulfill({
+            status: 422,
+            json: {
+              error: 'invalid',
+              findings: [{ level: 'error', path: 'minutes', code: 'too_small' }],
+            },
+          });
+    });
+    await login(page);
+    await createPlanEntry(page, { date: THURSDAY, mealId: 'mittag', text: title });
+    await syncPlan(page, `/plan?tag=${THURSDAY}`);
+    const open = async () => {
+      await entrySettings(entryIn(page, THURSDAY, 'mittag', title), title).click();
+      await expect(dialog(page)).toBeVisible();
+    };
+
+    // Without a change nothing asks.
+    await open();
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toBeHidden();
+    await expect(leaveDialog(page)).toBeHidden();
+
+    // Esc with a change asks; „Weiter bearbeiten“ keeps the dialog and the value.
+    await open();
+    await dialog(page).getByLabel(de.plan.field.persons).fill('5');
+    await page.keyboard.press('Escape');
+    await expect(leaveDialog(page)).toBeVisible();
+    await leaveDialog(page).getByRole('button', { name: de.leave.keep }).click();
+    await expect(dialog(page).getByLabel(de.plan.field.persons)).toHaveValue('5');
+
+    // A conflict keeps the dialog open with what was typed and offers „Neu laden“.
+    refuse = 'conflict';
+    await dialog(page).getByRole('button', { name: de.plan.save }).click();
+    await expect(dialog(page).getByText(de.editor.conflictItem)).toBeVisible();
+    await expect(dialog(page).getByLabel(de.plan.field.persons)).toHaveValue('5');
+
+    // A refusal at one field shows the message there, not „Keine Verbindung“.
+    refuse = 'invalid';
+    await dialog(page).getByLabel(de.plan.field.minutes).fill('90');
+    await dialog(page).getByRole('button', { name: de.plan.save }).click();
+    const minutes = dialog(page).getByLabel(de.plan.field.minutes);
+    await expect(minutes).toHaveAttribute('aria-invalid', 'true');
+    await expect(dialog(page)).toContainText(de.findings.too_small);
+    await expect(dialog(page)).not.toContainText(de.errors.network);
+
+    // „Abbrechen“ asks too; „Verwerfen“ closes without saving.
+    await dialog(page).getByRole('button', { name: de.plan.cancel }).click();
+    await expect(leaveDialog(page)).toBeVisible();
+    await leaveDialog(page).getByRole('button', { name: de.leave.discard }).click();
+    await expect(dialog(page)).toBeHidden();
+    await expect(entryIn(page, THURSDAY, 'mittag', title)).not.toContainText(
+      fill(de.plan.personsMany, { n: 5 }),
+    );
+  });
 });

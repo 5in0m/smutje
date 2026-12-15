@@ -35,17 +35,29 @@ describe('requestOf', () => {
   it('keeps only ticked rows, also a food that must never run out, with the typed amount and date', () => {
     const rows = rowsOf([butter, milk, salt], 'kuehlschrank');
     rows.splice(0, 1, { ...first(rows), kept: true, amount: '125,5', bestBefore: '2026-12-01' });
-    expect(requestOf('kuehlschrank', rows, [])).toEqual({
+    expect(requestOf('kuehlschrank', rows, []).request).toEqual({
       locationId: 'kuehlschrank',
       kept: [{ id: butter.id, amount: 125.5, unit: 'g', bestBefore: '2026-12-01' }],
       added: [],
     });
   });
 
-  it('leaves out an amount that does not read', () => {
+  it('names the rows whose typed amount does not read or is not above 0 (Q3)', () => {
     const rows = rowsOf([butter], 'kuehlschrank');
-    rows.splice(0, 1, { ...first(rows), kept: true, amount: 'viel' });
-    expect(requestOf('kuehlschrank', rows, []).kept).toEqual([{ id: butter.id }]);
+    rows.splice(0, 1, { ...first(rows), kept: true, amount: 'abc' });
+    const body = requestOf('kuehlschrank', rows, []);
+    expect(body.request.kept).toEqual([{ id: butter.id }]);
+    expect(body.invalid).toEqual([butter.id]);
+    rows.splice(0, 1, { ...first(rows), amount: '0' });
+    expect(requestOf('kuehlschrank', rows, []).invalid).toEqual([butter.id]);
+  });
+
+  it('reads 1.000 as a thousand and an empty or unticked row as fine', () => {
+    const rows = rowsOf([butter, milk], 'kuehlschrank');
+    rows.splice(0, 1, { ...first(rows), kept: true, amount: '1.000' });
+    const body = requestOf('kuehlschrank', rows, []);
+    expect(body.request.kept).toEqual([{ id: butter.id, amount: 1000, unit: 'g' }]);
+    expect(body.invalid).toEqual([]);
   });
 });
 
