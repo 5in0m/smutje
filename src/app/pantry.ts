@@ -1,6 +1,7 @@
 // Use cases of the pantry: list, create, update, delete, merge; every change is one command, a dropped photo goes with it (ARCHITECTURE.md §5, ADR-011, ADR-012, ADR-038).
 import type { PantryEntry } from '../domain/contract/pantry.ts';
 import { measuresOf } from '../domain/foods/measures.ts';
+import { itemInFill } from '../domain/model/package.ts';
 import { mergeGroups, mergeItems } from '../domain/model/pantry-merge.ts';
 import { validate, type Finding } from '../domain/model/result.ts';
 import { pantryItemSchema, type PantryItem } from '../domain/model/schema.ts';
@@ -43,7 +44,8 @@ function check(
   if (foodId !== undefined && getFood(store, foodId) === undefined) {
     findings.push({ level: 'error', path: 'foodId', code: 'unknown-food' });
   }
-  if (productId !== undefined && getProduct(store, productId) === undefined) {
+  const product = productId === undefined ? undefined : getProduct(store, productId)?.product;
+  if (productId !== undefined && product === undefined) {
     findings.push({ level: 'error', path: 'productId', code: 'unknown-product' });
   }
   if (photoId !== undefined && store.get('photo', photoId) === undefined) {
@@ -52,7 +54,10 @@ function check(
   if (!getSettings(store).locations.some((location) => location.id === locationId)) {
     findings.push({ level: 'error', path: 'locationId', code: 'unknown-location' });
   }
-  return findings.length > 0 ? { ok: false, findings } : { ok: true, item: checked.value };
+  // A product with fill is counted in the fill, never in packs (ADR-071).
+  return findings.length > 0
+    ? { ok: false, findings }
+    : { ok: true, item: itemInFill(checked.value, product) };
 }
 
 function put(item: PantryItem, expectedVersion: number | null): WriteOp {

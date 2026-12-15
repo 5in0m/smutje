@@ -31,6 +31,16 @@ describe('packStateOf', () => {
     });
   });
 
+  it('reads a whole count in the pack unit or packung of a product with fill as packs', () => {
+    expect(packStateOf('1', 'flasche', wine)).toEqual({
+      mode: { kind: 'fill', unit: 'ml', fill },
+      packs: 1,
+      open: '',
+    });
+    expect(packStateOf('2', 'packung', wine)).toMatchObject({ packs: 2 });
+    expect(packStateOf('1,5', 'flasche', wine)).toBeUndefined();
+  });
+
   it('starts an empty amount at 0 packs in the fill or the count unit', () => {
     expect(packStateOf('', '', wine)).toMatchObject({
       mode: { kind: 'fill', unit: 'ml' },
@@ -48,6 +58,12 @@ describe('packStateOf', () => {
 });
 
 describe('amountOfPacks', () => {
+  it('turns bottles typed as a count into the fill', () => {
+    const state = packStateOf('1', 'flasche', wine);
+    if (state === undefined) throw new Error('state');
+    expect(amountOfPacks(state)).toEqual({ amount: '750', unit: 'ml' });
+  });
+
   it('gives packs × fill + open in the unit of the item', () => {
     const state = packStateOf('', '', wine);
     if (state === undefined) throw new Error('state');

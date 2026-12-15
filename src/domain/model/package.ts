@@ -44,24 +44,29 @@ export function basePrice(p: Product): { cents: number; per: 'kg' | 'l' | UnitCo
   };
 }
 
-/** The pantry items of this product counted in packs (`unit === countUnitOf(packUnit)`), restated in the fill. */
-export function restateToFill(items: readonly PantryItem[], product: Product): PantryItem[] {
+/**
+ * A pantry item of a product with fill, counted in packs, restated in the fill (1 flasche → 500 ml); counted in
+ * packs means the count unit of the product or `packung`. Any other item comes back unchanged (ADR-048, ADR-071).
+ */
+export function itemInFill<T extends Omit<PantryItem, 'id'>>(
+  item: T,
+  product: Product | undefined,
+): T {
+  if (product === undefined || item.productId !== product.id) return item;
   const fill = product.pack;
-  const unit = countUnitOf(packUnitOf(product));
-  if (fill === undefined || fill.unit === unit) return [];
+  if (fill === undefined || item.amount === undefined || item.unit === undefined) return item;
+  if (item.leftover !== undefined || item.unit === fill.unit) return item;
+  if (item.unit !== countUnitOf(packUnitOf(product)) && item.unit !== 'packung') return item;
+  return { ...item, amount: Math.round(item.amount * fill.amount * 100) / 100, unit: fill.unit };
+}
+
+/** The pantry items of this product counted in packs (the count unit of the pack unit or `packung`), restated in the fill. */
+export function restateToFill(items: readonly PantryItem[], product: Product): PantryItem[] {
   return items
-    .filter(
-      (item) =>
-        item.productId === product.id &&
-        item.amount !== undefined &&
-        item.unit === unit &&
-        item.leftover === undefined,
-    )
-    .map((item) => ({
-      ...item,
-      amount: Math.round((item.amount ?? 0) * fill.amount * 100) / 100,
-      unit: fill.unit,
-    }));
+    .filter((item) => item.productId === product.id)
+    .map((item) => ({ before: item, after: itemInFill(item, product) }))
+    .filter(({ before, after }) => after !== before)
+    .map(({ after }) => after);
 }
 
 /** g ≥ 1000 → kg, ml ≥ 1000 → l (2 places), else unchanged. Only for display. */

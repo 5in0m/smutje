@@ -1,7 +1,14 @@
 // Tests booking sent shopping events with fixed data: once per line, idempotent, double purchase, packs, packs without fill, location, date (ADR-011, ADR-013, ADR-048).
 import { describe, expect, it } from 'vitest';
 import { planBooking } from './booking.ts';
-import type { Food, PantryItem, ShoppingEvent, ShoppingLine, ShoppingList } from './schema.ts';
+import type {
+  Food,
+  PantryItem,
+  Product,
+  ShoppingEvent,
+  ShoppingLine,
+  ShoppingList,
+} from './schema.ts';
 import { defaultSettings } from './settings.ts';
 
 const id = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -68,6 +75,7 @@ const book = (
     existing?: string[];
     pantry?: PantryItem[];
     foods?: Food[];
+    products?: Product[];
     list?: ShoppingList;
   } = {},
 ): ReturnType<typeof planBooking> =>
@@ -75,7 +83,7 @@ const book = (
     accepted,
     eventsBefore: more.eventsBefore ?? [],
     list: more.list ?? list,
-    products: [],
+    products: more.products ?? [],
     foods: more.foods ?? [],
     pantry: more.pantry ?? [],
     settings: defaultSettings,
@@ -84,6 +92,36 @@ const book = (
   });
 
 describe('planBooking', () => {
+  it('books a product with fill in the fill, even when the line has no pack yet (ADR-071)', () => {
+    const oldLine: ShoppingLine = {
+      ...spaghetti,
+      key: 'olivenoel|volume',
+      name: 'Olivenöl',
+      foodId: 'olivenoel',
+      productId: id(60),
+      packs: 1,
+      packUnit: 'flasche',
+      amount: 1,
+    };
+    delete oldLine.pack;
+    delete oldLine.unit;
+    const oil: Product = {
+      id: id(60),
+      name: 'Testöl',
+      foodId: 'olivenoel',
+      eans: [],
+      packUnit: 'flasche',
+      pack: { amount: 500, unit: 'ml' },
+      prices: [],
+    };
+    const result = book([event(10, oldLine.key)], {
+      list: { ...list, lines: [oldLine] },
+      products: [oil],
+    });
+    expect(result.pantryItems[0]).toMatchObject({ productId: id(60), amount: 500, unit: 'ml' });
+    expect(result.purchases[0]).toMatchObject({ amount: 1, unit: 'flasche' });
+  });
+
   it('books a bought event as one purchase with the event id and one pantry item', () => {
     const result = book([event(10, 'milch|volume')]);
     expect(result.purchases).toEqual([

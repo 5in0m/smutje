@@ -77,7 +77,7 @@ function amountOut(group: Group): { amount: number; unit: UnitCode | undefined }
   return { amount: whole ? Math.ceil(value - 1e-9) : round2(value), unit: group.unit };
 }
 
-/** Subtracts the pantry of the same food converted with its measures; what does not convert marks `inPantry` (ADR-057). */
+/** Subtracts the pantry of the same food converted with its measures; what does not convert marks `inPantry` (ADR-057); a line without amount drops when the food is in the pantry with an amount (P55). */
 function applyPantry(
   group: Group,
   pantry: readonly PantryItem[],
@@ -85,6 +85,15 @@ function applyPantry(
 ): { drop: boolean; inPantry: boolean } {
   let inPantry = false;
   if (group.foodId === undefined) return { drop: false, inPantry };
+  if (
+    group.amount === undefined &&
+    pantry.some(
+      (item) =>
+        item.foodId === group.foodId && item.amount !== undefined && item.leftover === undefined,
+    )
+  ) {
+    return { drop: true, inPantry: false };
+  }
   const target = baseUnitOf(group.family, group.unit);
   for (const item of pantry) {
     if (item.foodId !== group.foodId) continue;

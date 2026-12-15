@@ -20,7 +20,8 @@ export interface PackState {
 const round2 = (value: number): number => Math.round(value * 100) / 100;
 
 /** The pack fields for a product and the amount of the form; an empty amount starts at 0 packs in the fill or count
- * unit; `undefined` without product or when the amount does not read in packs. */
+ * unit; `undefined` without product or when the amount does not read in packs. A whole count in the product's pack
+ * unit (or `packung`) reads as packs of the fill (1 flasche → one bottle, saved as 500 ml; ADR-071). */
 export function packStateOf(
   amount: string,
   unit: UnitCode | '',
@@ -37,6 +38,15 @@ export function packStateOf(
   }
   const value = parseDecimal(text);
   if (value === undefined || unit === '') return undefined;
+  const fill = product.pack;
+  if (
+    fill !== undefined &&
+    Number.isInteger(value) &&
+    unit !== fill.unit &&
+    (unit === countUnitOf(packUnitOf(product)) || unit === 'packung')
+  ) {
+    return { mode: { kind: 'fill', unit: fill.unit, fill }, packs: value, open: '' };
+  }
   const view = stockView({ amount: value, unit }, product);
   if (view === undefined) return undefined;
   if (view.kind === 'count') {

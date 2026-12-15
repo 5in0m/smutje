@@ -4,6 +4,7 @@ import {
   basePrice,
   inFill,
   isCountOnly,
+  itemInFill,
   largeUnit,
   packUnitOf,
   productForUnit,
@@ -102,7 +103,65 @@ describe('basePrice', () => {
   });
 });
 
+describe('itemInFill', () => {
+  const oil: Product = {
+    id: ID(11),
+    name: 'Testöl',
+    foodId: 'olivenoel',
+    eans: [],
+    packUnit: 'flasche',
+    pack: { amount: 500, unit: 'ml' },
+    prices: [],
+  };
+  const oilItem = (over: Partial<PantryItem>): PantryItem =>
+    item(1, { name: 'Olivenöl', productId: oil.id, ...over });
+
+  it('restates a count in packs into the fill', () => {
+    expect(itemInFill(oilItem({ amount: 1, unit: 'flasche' }), oil)).toEqual(
+      oilItem({ amount: 500, unit: 'ml' }),
+    );
+    expect(itemInFill(oilItem({ amount: 2, unit: 'packung' }), oil)).toEqual(
+      oilItem({ amount: 1000, unit: 'ml' }),
+    );
+    expect(itemInFill(oilItem({ amount: 1.5, unit: 'flasche' }), oil)).toEqual(
+      oilItem({ amount: 750, unit: 'ml' }),
+    );
+  });
+
+  it('returns the same object when nothing is to restate', () => {
+    const same = [
+      oilItem({ amount: 300, unit: 'ml' }),
+      oilItem({ unit: 'flasche' }),
+      oilItem({ amount: 1 }),
+      oilItem({ amount: 1, unit: 'flasche', leftover: { recipeId: ID(50), portions: 2 } }),
+      oilItem({ amount: 1, unit: 'flasche', productId: ID(99) }),
+    ];
+    for (const one of same) expect(itemInFill(one, oil)).toBe(one);
+    const bottle = oilItem({ amount: 1, unit: 'flasche' });
+    expect(itemInFill(bottle, { ...oil, pack: undefined })).toBe(bottle);
+    expect(itemInFill(bottle, undefined)).toBe(bottle);
+  });
+
+  it('restates only the count unit of the product or packung', () => {
+    const net: Product = { ...oil, packUnit: 'netz', pack: { amount: 500, unit: 'g' } };
+    const three = oilItem({ amount: 3, unit: 'stueck' });
+    expect(itemInFill(three, net)).toBe(three);
+    const box: Product = { ...oil, packUnit: 'karton', pack: { amount: 10, unit: 'stueck' } };
+    expect(itemInFill(oilItem({ amount: 1, unit: 'packung' }), box)).toEqual(
+      oilItem({ amount: 10, unit: 'stueck' }),
+    );
+    const six = oilItem({ amount: 6, unit: 'stueck' });
+    expect(itemInFill(six, box)).toBe(six);
+  });
+});
+
 describe('restateToFill', () => {
+  it('restates a packung item of a product that is now counted in bottles', () => {
+    expect(restateToFill([item(1, { amount: 1, unit: 'packung' })], wine)).toEqual([
+      item(1, { amount: 750, unit: 'ml' }),
+    ]);
+  });
+
   it('restates only counted items of this product that are no leftover', () => {
     const items = [
       item(1, { amount: 3, unit: 'flasche' }),

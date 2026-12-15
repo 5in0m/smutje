@@ -119,6 +119,47 @@ describe('lineKey', () => {
   });
 });
 
+describe('buildShoppingList: ingredient without amount (P55)', () => {
+  const oilFood = food('olivenoel', 'Olivenöl', 'oele-saucen');
+  const oilRecipe = (ingredient: Recipe['ingredients'][number]): Recipe => ({
+    ...recipe,
+    ingredients: [ingredient],
+  });
+  const run = (ingredient: Recipe['ingredients'][number], pantry: PantryItem[]) =>
+    buildShoppingList({
+      from: '2026-11-23',
+      to: '2026-11-29',
+      plan: [entry(1, '2026-11-23', 2)],
+      recipes: [oilRecipe(ingredient)],
+      pantry,
+      products: [],
+      foods: [oilFood],
+      settings: defaultSettings,
+    });
+
+  it('drops a line without amount when the food is in the pantry with an amount', () => {
+    expect(
+      run({ name: 'Olivenöl', foodId: 'olivenoel' }, [
+        stock(1, { foodId: 'olivenoel', amount: 500, unit: 'ml' }),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('keeps the line, marked, when the pantry item has no amount', () => {
+    expect(
+      run({ name: 'Olivenöl', foodId: 'olivenoel' }, [stock(1, { foodId: 'olivenoel' })]),
+    ).toMatchObject([{ inPantry: true }]);
+  });
+
+  it('drops a line with amount when the pantry has enough', () => {
+    expect(
+      run({ amount: 2, unit: 'el', name: 'Olivenöl', foodId: 'olivenoel' }, [
+        stock(1, { foodId: 'olivenoel', amount: 500, unit: 'ml' }),
+      ]),
+    ).toEqual([]);
+  });
+});
+
 describe('buildShoppingList', () => {
   it('skips a prepared entry like a cooked one (J4)', () => {
     const prepared = plan.map((e) => (e.id === id(101) ? { ...e, prepared: { takes: [] } } : e));

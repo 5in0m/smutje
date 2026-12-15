@@ -10,6 +10,7 @@ import { createSetupCode } from '../app/auth.ts';
 import { dropHouseholdFromRecipes } from '../app/food-household.ts';
 import { seedFoods, updateDefaultFoods } from '../app/foods.ts';
 import { migrateStaples } from '../app/keep-migrate.ts';
+import { restateCountedStock } from '../app/pantry-fill-migrate.ts';
 import type {
   AiClient,
   CaldavApi,
@@ -387,6 +388,9 @@ export async function startServer(
   if (staples.items > 0) {
     log(`Staples moved: ${String(staples.foods)} foods, ${String(staples.items)} items`);
   }
+  // Pantry items counted in packs go into the fill of their product once (ADR-071); only the count goes to the log.
+  const restated = restateCountedStock(data.documents, foodContext);
+  if (restated.items > 0) log(`Pantry items restated in fill: ${String(restated.items)}`);
   const seeded = seedFoods(data.documents, foodContext);
   if (seeded.count > 0) log(`Foods added: ${String(seeded.count)}`);
   if (seeded.skipped.length > 0) log(`Foods skipped (name taken): ${seeded.skipped.join(', ')}`);

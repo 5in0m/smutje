@@ -1,6 +1,7 @@
 // Booking a sent batch of shopping events: which purchases and pantry items it creates, once per line, idempotent over the event id (ADR-011, ADR-012, ADR-013, ADR-028).
 import { measuresOf } from '../foods/measures.ts';
 import { convertFor } from './measure.ts';
+import { itemInFill } from './package.ts';
 import { locationFor } from './pantry.ts';
 import { countUnitOf } from './units.ts';
 import type {
@@ -90,10 +91,11 @@ function pantryItemOf(
   foods: readonly Food[],
   settings: Settings,
   pantry: readonly PantryItem[],
+  products: readonly Product[],
 ): NewPantryItem {
   const food = foods.find((f) => f.id === line.foodId);
   const { amount, unit } = inPantryUnit(line, boughtAmount(line), food, pantry);
-  return {
+  const item: NewPantryItem = {
     name: line.name,
     ...(line.foodId === undefined ? {} : { foodId: line.foodId }),
     ...(line.productId === undefined ? {} : { productId: line.productId }),
@@ -101,6 +103,11 @@ function pantryItemOf(
     ...(unit === undefined ? {} : { unit }),
     locationId: locationFor(food ?? { aisle: line.aisle }, settings.locations),
   };
+  // A product with fill goes into the pantry in the fill, even if the list is older than the fill (ADR-071).
+  return itemInFill(
+    item,
+    products.find((p) => p.id === line.productId),
+  );
 }
 
 /**
@@ -146,6 +153,8 @@ export function planBooking(input: {
     purchases: bookings.map((booking) => purchaseOf(booking, input.today)),
     pantryItems: bookings
       .filter((booking) => booking.toPantry)
-      .map((booking) => pantryItemOf(booking.line, input.foods, input.settings, input.pantry)),
+      .map((booking) =>
+        pantryItemOf(booking.line, input.foods, input.settings, input.pantry, input.products),
+      ),
   };
 }

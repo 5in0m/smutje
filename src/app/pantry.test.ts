@@ -8,6 +8,7 @@ import { createDocumentStore } from '../storage/sqlite/document-store.ts';
 import { migrations } from '../storage/sqlite/migrations.ts';
 import type { CommandContext } from './context.ts';
 import { seedFoods } from './foods.ts';
+import { createProduct } from './products.ts';
 import {
   createPantryItem,
   deletePantryItem,
@@ -38,6 +39,46 @@ beforeEach(() => {
   store = createDocumentStore(db, { cipher: createDataCipher(new Uint8Array(32).fill(3)) });
   ctx = { by: 'crew', now: '2026-11-20T10:00:00.000Z', newId: () => NEW_ID };
   seedFoods(store, ctx, [milk]);
+});
+
+describe('pantry items of a product with fill (ADR-071)', () => {
+  const oilInput = { name: 'Olivenöl', locationId: 'kuehlschrank', staple: false };
+  const makeOil = (): string => {
+    const made = createProduct(store, ctx, {
+      name: 'Testöl',
+      packUnit: 'flasche',
+      pack: { amount: 500, unit: 'ml' },
+    });
+    if (!made.ok) throw new Error('product');
+    return made.value.id;
+  };
+
+  it('saves bottles of a product with fill in the fill, on create and on update', () => {
+    const productId = makeOil();
+    const created = createPantryItem(store, ctx, {
+      ...oilInput,
+      productId,
+      amount: 1,
+      unit: 'flasche',
+    });
+    expect(created.ok).toBe(true);
+    expect(listPantry(store).items[0]?.item).toMatchObject({ amount: 500, unit: 'ml' });
+    const entry = listPantry(store).items[0];
+    if (entry === undefined) throw new Error('entry');
+    const updated = updatePantryItem(store, ctx, entry.item.id, entry.version, {
+      ...oilInput,
+      productId,
+      amount: 2,
+      unit: 'flasche',
+    });
+    expect(updated.ok).toBe(true);
+    expect(listPantry(store).items[0]?.item).toMatchObject({ amount: 1000, unit: 'ml' });
+  });
+
+  it('keeps bottles of an item without product', () => {
+    createPantryItem(store, ctx, { ...oilInput, amount: 1, unit: 'flasche' });
+    expect(listPantry(store).items[0]?.item).toMatchObject({ amount: 1, unit: 'flasche' });
+  });
 });
 
 describe('createPantryItem', () => {
