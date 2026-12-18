@@ -21,6 +21,7 @@
   import ShoppingCreate from '../components/ShoppingCreate.svelte';
   import ShoppingLineMenu from '../components/ShoppingLineMenu.svelte';
   import ShoppingLineRow from '../components/ShoppingLineRow.svelte';
+  import { rangeText } from '../shopping-range.ts';
   import ShoppingRefresh from '../components/ShoppingRefresh.svelte';
   import ShoppingSendBar from '../components/ShoppingSendBar.svelte';
   import ShoppingSortBar from '../components/ShoppingSortBar.svelte';
@@ -45,6 +46,7 @@
     type LineView,
   } from '../offline/shopping-local.ts';
   import { sendShoppingAll } from '../offline/shopping-add-send.ts';
+  import { nameOfKey } from '../offline/shopping-discard.ts';
   import { putLineOnList } from '../offline/shopping-add.ts';
   import { basketsToSend } from '../offline/basket-local.ts';
   import { sendWaitingBaskets } from '../basket-flow.ts';
@@ -52,7 +54,6 @@
   import type { PullResult } from '../offline/sync.ts';
   import {
     groupLines,
-    openCount,
     sendItems,
     SHOPPING_SORTS,
     splitArchived,
@@ -148,7 +149,9 @@
     ...events
       .filter((event) => event.status !== 'bought')
       .map((event) => {
-        const name = views.find((view) => view.line.key === event.key)?.line.name ?? event.key;
+        const name =
+          views.find((view) => view.line.key === event.key)?.line.name ??
+          nameOfKey(event.key, foods);
         return `${name}: ${de.shopping.status[event.status]}`;
       }),
   ]);
@@ -363,16 +366,20 @@
       notify(parts.join(' · '), bookTx, 'shopping-pantry');
     }
     const lost = (fromAdds?.rejected ?? []).map((name) => fill(de.shopping.addRejected, { name }));
+    // Events whose line or list is gone were dropped; name them (X14).
+    const gone = (fromEvents?.dropped ?? []).map((event) =>
+      fill(de.shopping.dropped, { name: nameOfKey(event.key, foods) }),
+    );
     // Merged products and refused baskets, without the booked count the notice already shows.
     const fromBasketsOnly = sendText({ ...fromBaskets, sent: 0 });
     const refused = (fromEvents?.rejected.length ?? 0) + (fromAdds?.kept ?? 0);
     const text =
       refused > 0
         ? fill(de.shopping.rejected, { n: refused })
-        : booked > 0 || skipped > 0 || lost.length > 0
+        : booked > 0 || skipped > 0 || lost.length > 0 || gone.length > 0
           ? ''
           : de.shopping.sentOnly;
-    return [fromBasketsOnly, ...lost, text].filter((part) => part !== '').join(' ');
+    return [fromBasketsOnly, ...lost, ...gone, text].filter((part) => part !== '').join(' ');
   }
 
   /** Resolving goes out at once; an empty text means it went through. */
@@ -430,6 +437,11 @@
       knownKeys: new Set(views.map((view) => view.line.key)),
       clock,
     });
+    if (outcome.kind === 'elsewhere') {
+      await afterServer(null, 'shopping');
+      await showLine(outcome.key, choice.name);
+      return false;
+    }
     if (outcome.kind === 'there') {
       await showLine(outcome.key, choice.name);
       return false;
@@ -505,6 +517,7 @@
 <section aria-labelledby="shopping-title" class="page">
   <h2 id="shopping-title">{de.shopping.title}</h2>
   {#if entry !== undefined}
+    <p class="range">{rangeText(entry.list.from, entry.list.to)}</p>
     <p class="summary">
       {open === 0 ? de.shopping.allDone : fill(de.shopping.toBuy, { n: open })}
       · {totalText(views, products, currency)}
@@ -578,15 +591,17 @@
         <a use:tip={de.tips.shopping.basket} class="button ghost" href="/einkauf/korb"
           ><Basket />{de.shopping.basket}</a
         >
-        <button
-          use:tip={de.tips.shopping.create}
-          type="button"
-          class="primary"
-          disabled={offline}
-          onclick={() => (dialog = 'create')}
-          ><Plus />
-          {de.shopping.create}
-        </button>
+        {#if entry === undefined}
+          <button
+            use:tip={de.tips.shopping.create}
+            type="button"
+            class="primary"
+            disabled={offline}
+            onclick={() => (dialog = 'create')}
+            ><Plus />
+            {de.shopping.create}
+          </button>
+        {/if}
       </div>
     </div>
   </details>
@@ -607,15 +622,16 @@
 {#if dialog === 'create'}
   <ShoppingCreate
     {offline}
-    hasOpen={openCount(views) > 0}
     onCreated={(tx: number | null) => afterServer(tx, 'shopping')}
     onClose={() => (dialog = undefined)}
   />
 {:else if dialog === 'refresh' && entry !== undefined}
   <ShoppingRefresh
     {entry}
+    {foods}
     {offline}
     onApplied={(tx: number | null) => afterServer(tx, 'shopping')}
+    onStale={() => afterServer(null, 'shopping')}
     onClose={() => (dialog = undefined)}
   />
 {/if}
@@ -624,6 +640,7 @@
     view={conflict}
     listId={entry.list.id}
     people={snapshot.people}
+    {foods}
     {offline}
     onResolve={resolve}
     onClose={() => (conflictKey = undefined)}
@@ -631,6 +648,10 @@
 {/if}
 
 <style>
+  .range {
+    margin: 0 0 0.25rem;
+    color: var(--muted);
+  }
   .summary {
     margin: 0 0 1rem;
     font-weight: 600;

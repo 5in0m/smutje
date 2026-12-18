@@ -252,6 +252,13 @@
       knownKeys: keep.keys ?? new Set(),
       clock,
     });
+    if (outcome.kind === 'elsewhere') {
+      // Already on the list from elsewhere: fetch it, the row then says „Steht auf der Liste“ (E21).
+      await onPull('shopping');
+      await loadKeep();
+      await loadShopping();
+      return;
+    }
     if (outcome.kind === 'failed') {
       // Most often the list changed elsewhere: take its new version so that a second tap can work.
       message = de.shopping.failed;

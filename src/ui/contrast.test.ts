@@ -49,6 +49,8 @@ const pairs: readonly (readonly [ThemeToken, ThemeToken, number])[] = [
   ['nav-text-active', 'nav-bg', 4.5],
   ['on-nav-pill', 'nav-pill', 4.5],
   ['nav-pill', 'nav-bg', 3],
+  // Plain bar of the Backschaft: the pill and its icon (step U29).
+  ['primary', 'surface-2', 4.5],
 ];
 
 describe.each(['light', 'dark'] as const)('%s mode', (mode) => {

@@ -47,6 +47,9 @@ const UNIT_TEXT: Readonly<Record<UnitCode, string>> = {
   flasche: 'Flasche',
   tasse: 'Tasse',
   handvoll: 'Handvoll',
+  zweig: 'Zweig',
+  blatt: 'Blatt',
+  stange: 'Stange',
 };
 
 const numberText = (value: number): string =>

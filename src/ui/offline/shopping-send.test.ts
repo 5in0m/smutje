@@ -59,7 +59,7 @@ const acceptAll = (packet: DeviceEvent[]): Answer => ({
 describe('sendPending', () => {
   it('empties pending when everything is accepted, then pulls shopping and pantry', async () => {
     const s = await setup(events(3), acceptAll);
-    expect(await s.run()).toEqual({ ok: true, sent: 3, rejected: [] });
+    expect(await s.run()).toEqual({ ok: true, sent: 3, rejected: [], dropped: [] });
     expect(await s.left()).toEqual([]);
     expect(s.confirmed).toEqual([id(1), id(2), id(3)]);
     expect(s.pulled).toEqual(['shopping', 'pantry']);
@@ -81,13 +81,20 @@ describe('sendPending', () => {
       ok: true,
       sent: 2,
       rejected: [{ eventId: id(2), reason: 'stale-resolve' }],
+      dropped: [],
     });
     expect(await s.left()).toEqual([id(2)]);
   });
 
   it('keeps everything on a network failure and pulls nothing', async () => {
     const s = await setup(events(2), () => ({ ok: false, status: 0, error: 'network' }));
-    expect(await s.run()).toEqual({ ok: false, reason: 'network', sent: 0, rejected: [] });
+    expect(await s.run()).toEqual({
+      ok: false,
+      reason: 'network',
+      sent: 0,
+      rejected: [],
+      dropped: [],
+    });
     expect(await s.left()).toEqual([id(1), id(2)]);
     expect(s.pulled).toEqual([]);
   });
@@ -114,15 +121,72 @@ describe('sendPending', () => {
       calls += 1;
       return calls === 1 ? acceptAll(packet) : { ok: false, status: 0, error: 'network' };
     });
-    expect(await s.run()).toEqual({ ok: false, reason: 'network', sent: 200, rejected: [] });
+    expect(await s.run()).toEqual({
+      ok: false,
+      reason: 'network',
+      sent: 200,
+      rejected: [],
+      dropped: [],
+    });
     expect(await s.left()).toHaveLength(50);
     expect(s.pulled).toEqual(['shopping', 'pantry']);
   });
 
   it('does nothing without unsent events', async () => {
     const s = await setup([], acceptAll);
-    expect(await s.run()).toEqual({ ok: true, sent: 0, rejected: [] });
+    expect(await s.run()).toEqual({ ok: true, sent: 0, rejected: [], dropped: [] });
     expect(s.packets).toEqual([]);
     expect(s.pulled).toEqual([]);
+  });
+
+  it('drops events whose line is gone', async () => {
+    const list = events(1);
+    const s = await setup(list, (packet) => ({
+      ok: true,
+      value: {
+        results: [{ eventId: packet[0]?.id ?? '', result: 'rejected', reason: 'unknown-line' }],
+        tx: null,
+      },
+    }));
+    const result = await s.run();
+    expect(result).toMatchObject({ ok: true, sent: 0, rejected: [], dropped: list });
+    expect(await s.left()).toEqual([]);
+    expect(s.confirmed).toEqual([]);
+  });
+
+  it('keeps other refusals', async () => {
+    const s = await setup(events(1), (packet) => ({
+      ok: true,
+      value: {
+        results: [{ eventId: packet[0]?.id ?? '', result: 'rejected', reason: 'bad-transition' }],
+        tx: null,
+      },
+    }));
+    expect(await s.run()).toMatchObject({
+      rejected: [{ eventId: id(1), reason: 'bad-transition' }],
+      dropped: [],
+    });
+    expect(await s.left()).toEqual([id(1)]);
+  });
+
+  it('sorts a mixed packet', async () => {
+    const list = events(3);
+    const s = await setup(list, (packet) => ({
+      ok: true,
+      value: {
+        results: [
+          { eventId: packet[0]?.id ?? '', result: 'accepted' },
+          { eventId: packet[1]?.id ?? '', result: 'rejected', reason: 'unknown-list' },
+          { eventId: packet[2]?.id ?? '', result: 'rejected', reason: 'bad-transition' },
+        ],
+        tx: 9,
+      },
+    }));
+    expect(await s.run()).toMatchObject({
+      sent: 1,
+      dropped: [list[1]],
+      rejected: [{ eventId: id(3), reason: 'bad-transition' }],
+    });
+    expect(await s.left()).toEqual([id(3)]);
   });
 });

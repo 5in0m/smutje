@@ -467,3 +467,23 @@ describe('occasion reason (T4)', () => {
     expect(score.reasons.map((r) => r.code)).not.toContain('occasion');
   });
 });
+
+describe('enoughInPantry with a count without unit (K12, ADR-073)', () => {
+  const garlic = food('knoblauch', 'Knoblauch', [], [6]);
+  const withGarlic = (pantry: PantryItem[]) =>
+    scoreRecipe(
+      input({
+        recipe: {
+          ...recipe('Aioli', [], 20),
+          ingredients: [{ amount: 3, name: 'Knoblauchzehen', foodId: 'knoblauch' }],
+        },
+        foods: new Map([...FOODS, ['knoblauch', garlic]]),
+        pantry,
+      }),
+    );
+  it('is enough with 1 stueck, not with a tenth of one', () => {
+    const reasons = (p: PantryItem[]) => !withGarlic(p).blocks.includes('unavailable');
+    expect(reasons([item('knoblauch', { amount: 1, unit: 'stueck' })])).toBe(true);
+    expect(reasons([item('knoblauch', { amount: 0.1, unit: 'stueck' })])).toBe(false);
+  });
+});

@@ -202,3 +202,19 @@ describe('consumeAmount with the product (ADR-048)', () => {
     });
   });
 });
+
+describe('consumeAmount with a count without unit (K12, ADR-073)', () => {
+  const onion = (extra: Partial<PantryItem>): PantryItem =>
+    item({ name: 'Zwiebel', foodId: 'zwiebel', ...extra });
+  it('treats 4 onions without unit like 4 stueck', () => {
+    const choice = { kind: 'left', amount: 1, unit: 'stueck' } as const;
+    const bare = consumeAmount(onion({ amount: 4 }), choice);
+    const counted = consumeAmount(onion({ amount: 4, unit: 'stueck' }), choice);
+    expect(bare).toEqual({ ok: true, left: { amount: 1 }, gone: { amount: 3 } });
+    expect(counted).toEqual({
+      ok: true,
+      left: { amount: 1, unit: 'stueck' },
+      gone: { amount: 3, unit: 'stueck' },
+    });
+  });
+});

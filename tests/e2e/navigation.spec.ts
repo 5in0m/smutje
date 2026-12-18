@@ -212,3 +212,40 @@ test('the colour mode under „Ich“ applies at once, holds after reloading and
   await choice(de.me.colorChoice.light).click();
   expect(await background()).toBe('rgb(245, 247, 242)');
 });
+
+test('the bottom bar under „Ich“ is strong or plain and holds after reloading', async ({
+  page,
+}) => {
+  const barColour = () => mainMenu(page).evaluate((nav) => getComputedStyle(nav).backgroundColor);
+  const pillColour = () =>
+    mainMenu(page)
+      .locator('a[aria-current="page"] .mark')
+      .first()
+      .evaluate((mark) => getComputedStyle(mark).backgroundColor);
+  const choice = (name: string) =>
+    page.getByRole('group', { name: de.me.navStyle }).getByRole('button', { name });
+
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await login(page);
+  await openMe(page);
+
+  expect(await barColour()).toBe('rgb(46, 107, 78)');
+  await expect(choice(de.me.navStyleChoice.strong)).toHaveAttribute('aria-pressed', 'true');
+
+  await choice(de.me.navStyleChoice.plain).click();
+  expect(await barColour()).toBe('rgb(255, 255, 255)');
+  expect(await pillColour()).toBe('rgb(230, 239, 233)');
+
+  await page.emulateMedia({ colorScheme: 'dark' });
+  expect(await barColour()).toBe('rgb(23, 38, 30)');
+
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.reload();
+  await expect(mainMenu(page)).toBeVisible();
+  expect(await barColour()).toBe('rgb(255, 255, 255)');
+  await expect(choice(de.me.navStyleChoice.plain)).toHaveAttribute('aria-pressed', 'true');
+
+  await choice(de.me.navStyleChoice.strong).click();
+  expect(await barColour()).toBe('rgb(46, 107, 78)');
+});

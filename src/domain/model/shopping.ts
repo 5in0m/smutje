@@ -1,5 +1,6 @@
 // The shopping list as pure functions: key of a line, list from plan, pantry and products, differences, estimated total, status from events (ARCHITECTURE.md §7, ADR-012, ADR-013, ADR-017, ADR-057).
 import { measuresOf } from '../foods/measures.ts';
+import { stockUnitOf, unitOf } from '../ingredients/unit-of.ts';
 import { baseUnitOf, convertFor } from './measure.ts';
 import { inFill } from './package.ts';
 import { personFactor } from './scale.ts';
@@ -34,6 +35,9 @@ export { calcFamily, productFields, sortLines };
 
 /** Count units the list rounds up to whole numbers after summing; the recipe view does not (ADR-008). */
 export const WHOLE_COUNT_UNITS: readonly UnitCode[] = [
+  'zweig',
+  'blatt',
+  'stange',
   'stueck',
   'zehe',
   'scheibe',
@@ -98,7 +102,9 @@ function applyPantry(
   for (const item of pantry) {
     if (item.foodId !== group.foodId) continue;
     const stock =
-      item.amount === undefined ? undefined : convertFor(item.amount, item.unit, target, measures);
+      item.amount === undefined
+        ? undefined
+        : convertFor(item.amount, stockUnitOf(item, measures), target, measures);
     if (stock === undefined || group.amount === undefined) {
       inPantry = true;
       continue;
@@ -158,7 +164,7 @@ export function buildShoppingList(input: {
         {
           foodId: ingredient.foodId,
           amount: (ingredient.amount ?? 0) * factor,
-          unit: ingredient.unit,
+          unit: unitOf(ingredient, measuresOf(foods.get(ingredient.foodId ?? ''))),
         },
         input.products,
       );
@@ -244,6 +250,8 @@ export function buildShoppingList(input: {
 
 export interface ListDiff {
   added: ShoppingLine[];
+  /** Bought or discarded lines that are open again, with their new amount (E18). */
+  reopened: ShoppingLine[];
   changed: { before: ShoppingLine; after: ShoppingLine }[];
   removed: ShoppingLine[];
 }
@@ -257,21 +265,9 @@ function canonical(value: unknown): string {
   );
 }
 
-/** Lines are recognized by `key`, not by position. */
-export function diffShoppingLists(
-  before: readonly ShoppingLine[],
-  after: readonly ShoppingLine[],
-): ListDiff {
-  const old = new Map(before.map((line) => [line.key, line]));
-  const next = new Set(after.map((line) => line.key));
-  const diff: ListDiff = { added: [], changed: [], removed: [] };
-  for (const line of after) {
-    const was = old.get(line.key);
-    if (was === undefined) diff.added.push(line);
-    else if (canonical(was) !== canonical(line)) diff.changed.push({ before: was, after: line });
-  }
-  diff.removed = before.filter((line) => !next.has(line.key));
-  return diff;
+/** Two lines are the same apart from field order and `openedAt` (E18, ADR-074). */
+export function sameLine(a: ShoppingLine, b: ShoppingLine): boolean {
+  return canonical({ ...a, openedAt: undefined }) === canonical({ ...b, openedAt: undefined });
 }
 
 /** Sum of packs × price per pack in cents; `unknown` counts lines without packs or price. */

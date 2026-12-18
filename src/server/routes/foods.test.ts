@@ -51,6 +51,9 @@ beforeAll(async () => {
     zehe: null,
     bund: null,
     scheibe: null,
+    zweig: null,
+    blatt: null,
+    stange: null,
     allergens: ['sellerie'],
   };
   const nutrients = {

@@ -57,13 +57,20 @@ export const previewResponse = z.strictObject({
   diff: z
     .strictObject({
       added: z.array(shoppingLineSchema),
+      reopened: z.array(shoppingLineSchema),
       changed: z.array(z.strictObject({ before: shoppingLineSchema, after: shoppingLineSchema })),
       removed: z.array(shoppingLineSchema),
     })
     .optional(),
 });
 export const createListRequest = z.strictObject({ ...range, replace: z.boolean().optional() });
-export const refreshListRequest = z.strictObject({ version });
+/** `from` and `to` come together or not at all; with them the range of the list changes (E18). */
+export const refreshListRequest = z
+  .strictObject({ version, from: range.from.optional(), to: range.to.optional() })
+  .refine((body) => (body.from === undefined) === (body.to === undefined), {
+    error: 'range',
+    path: ['to'],
+  });
 /** Without `version` (a line written down without network, ADR-043) the server adds it to the current list; `key` is the device's, the server's own one counts. */
 export const addLineRequest = z.strictObject({
   version: version.optional(),

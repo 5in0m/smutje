@@ -2,6 +2,7 @@
 import { avoidance } from '../foods/allergens.ts';
 import { fitsDiet } from '../foods/diet.ts';
 import { measuresOf } from '../foods/measures.ts';
+import { stockUnitOf, unitOf } from '../ingredients/unit-of.ts';
 import { inSeason, isAvailable } from '../foods/season.ts';
 import { cookMinutesOn, recipeMinutes } from '../model/meal-time.ts';
 import { convertFor } from '../model/measure.ts';
@@ -50,7 +51,10 @@ function enoughInPantry(
   if (items.length === 0) return false;
   if (ingredients.some((i) => i.amount === undefined)) return true;
   const needs = ingredients.map((i) =>
-    inFill({ foodId: i.foodId, amount: (i.amount ?? 0) * factor, unit: i.unit }, products),
+    inFill(
+      { foodId: i.foodId, amount: (i.amount ?? 0) * factor, unit: unitOf(i, measures) },
+      products,
+    ),
   );
   const [first] = needs;
   if (first === undefined) return true;
@@ -65,7 +69,7 @@ function enoughInPantry(
     const amount =
       item.amount === undefined
         ? undefined
-        : convertFor(item.amount, item.unit, first.unit, measures);
+        : convertFor(item.amount, stockUnitOf(item, measures), first.unit, measures);
     // One item that cannot be compared is enough (P9).
     if (amount === undefined) return true;
     stock += amount;

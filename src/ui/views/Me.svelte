@@ -1,4 +1,4 @@
-<!-- Page „Ich“: who uses this device, their preferences, the account, the face of this device, tips on buttons, the settings and logout; person, face and tips stay on the device only (ADR-044, ADR-050). -->
+<!-- Page „Ich“: who uses this device, their preferences, the account, the face of this device (colour mode, bottom bar, step U29), tips on buttons, the settings and logout; person, face and tips stay on the device only (ADR-044, ADR-050). -->
 <script lang="ts">
   import { untrack } from 'svelte';
   import { listPeopleResponse, type PersonView } from '../../domain/contract/accounts.ts';
@@ -11,6 +11,7 @@
     readColorChoice,
     type ColorChoice,
   } from '../color-scheme.ts';
+  import { applyNavStyle, NAV_STYLES, readNavStyle, type NavStyle } from '../nav-style.ts';
   import { de, fill } from '../i18n/de.ts';
   import LoadFailed from '../components/LoadFailed.svelte';
   import type { LocalStore, ViewChoice } from '../local/store.ts';
@@ -43,6 +44,12 @@
   } = $props();
 
   let colorChoice = $state(readColorChoice());
+  let navStyle = $state(readNavStyle());
+
+  function chooseNavStyle(style: NavStyle): void {
+    navStyle = style;
+    applyNavStyle(style, true);
+  }
 
   function chooseColor(choice: ColorChoice): void {
     colorChoice = choice;
@@ -174,6 +181,22 @@
       {/each}
     </div>
     <p class="hint">{de.me.colorSchemeHint}</p>
+    <h4>{de.me.navStyle}</h4>
+    <div class="segmented" role="group" aria-label={de.me.navStyle}>
+      {#each NAV_STYLES as style (style)}
+        <button
+          type="button"
+          aria-pressed={navStyle === style}
+          use:tip={de.tips.me.navStyle}
+          onclick={() => {
+            chooseNavStyle(style);
+          }}
+        >
+          {de.me.navStyleChoice[style]}
+        </button>
+      {/each}
+    </div>
+    <p class="hint">{de.me.navStyleHint}</p>
     <label class="choice">
       <input type="checkbox" checked={tipsOn} onchange={chooseTips} />
       {de.me.tips}

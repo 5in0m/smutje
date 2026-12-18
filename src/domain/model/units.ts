@@ -1,4 +1,5 @@
-// Units of measure and conversion within a family, pack units of products (ARCHITECTURE.md §7, ADR-008, ADR-048).
+// Units of measure and conversion within a family, pack units of products (ARCHITECTURE.md §7, ADR-008, ADR-048);
+// zweig, blatt, stange are count units (K10, ADR-072).
 
 export const UNIT_CODES = [
   'g',
@@ -18,6 +19,9 @@ export const UNIT_CODES = [
   'flasche',
   'tasse',
   'handvoll',
+  'zweig',
+  'blatt',
+  'stange',
 ] as const;
 export type UnitCode = (typeof UNIT_CODES)[number];
 export type UnitFamily = 'mass' | 'volume' | 'count';

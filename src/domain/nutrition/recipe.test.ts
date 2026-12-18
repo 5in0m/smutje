@@ -94,3 +94,17 @@ describe('perPortion', () => {
     expect(perPortion(total, 4).kcal).toBeCloseTo(83);
   });
 });
+
+describe('recipeNutrition: the unit as counted (K12, ADR-073)', () => {
+  it('counts 3 Knoblauchzehen as 12 g', () => {
+    const { total } = recipeNutrition(
+      [{ name: 'Knoblauchzehen', amount: 3, foodId: 'knoblauch' }],
+      foods,
+    );
+    const one = recipeNutrition(
+      [{ name: 'Knoblauch', amount: 100, unit: 'g', foodId: 'knoblauch' }],
+      foods,
+    );
+    expect(total.kcal).toBeCloseTo(one.total.kcal * 0.12);
+  });
+});

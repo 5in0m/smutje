@@ -2,6 +2,13 @@
 import { describe, expect, it } from 'vitest';
 import { baseUnitOf, convertFor } from './measure.ts';
 
+describe('convertFor K10 units', () => {
+  it('converts sprigs and sticks over the measures', () => {
+    expect(convertFor(5, 'zweig', 'bund', { gPerUnit: { zweig: 0.5, bund: 20 } })).toBe(0.125);
+    expect(convertFor(2, 'stange', 'g', { gPerUnit: { stange: 40 } })).toBe(80);
+  });
+});
+
 describe('convertFor', () => {
   it('converts volume and mass over the density', () => {
     expect(convertFor(200, 'ml', 'g', { gPerMl: 1.03 })).toBe(206);

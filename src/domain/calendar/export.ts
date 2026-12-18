@@ -82,7 +82,10 @@ function mealEvent(
   if (options.details !== 'title' && entry !== undefined && recipe !== undefined) {
     const ingredients = scaledIngredients(entry, recipe, settings);
     if (ingredients.length > 0) {
-      lines.push(calendarTexts.ingredients, ...ingredients.map(formatIngredientLine));
+      lines.push(
+        calendarTexts.ingredients,
+        ...ingredients.map((ingredient) => formatIngredientLine(ingredient)),
+      );
     }
   }
   const event: IcsEvent = { ...base, summary, description: describe(lines) };

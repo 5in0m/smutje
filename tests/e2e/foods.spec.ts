@@ -413,7 +413,7 @@ test('„Darf nie leer sein“ and the location are kept; „Neu im Vorrat“ su
   await page.getByLabel(de.keep.min).fill('1,5');
   await page.getByRole('button', { name: de.foods.save }).click();
   await expect(page.getByText(de.keep.needUnit)).toBeVisible();
-  await page.getByLabel(de.keep.unit).selectOption('kg');
+  await page.locator('select[name="keep-unit"]').selectOption('kg');
   await page.getByLabel(de.keep.location).selectOption({ label: 'Tiefkühler' });
   await page.getByRole('button', { name: de.foods.save }).click();
   await expect(page.getByRole('status').filter({ hasText: de.foods.saved })).toBeVisible();
@@ -449,12 +449,20 @@ test('„Umrechnung“: Richtwert im Steckbrief, eigener Wert im Editor, bleibt 
   await page.getByRole('button', { name: de.foods.save }).click();
   await expect(page.getByText(de.foods.measures.bad)).toBeVisible();
   await piece.fill('120');
+  await page.getByLabel(de.foods.measures.bare).selectOption('zweig');
   await page.getByRole('button', { name: de.foods.save }).click();
   await expect(page.getByRole('status').filter({ hasText: de.foods.saved })).toBeVisible();
   await expect(page.getByText('1 Stück wiegt 120 g', { exact: true })).toBeVisible();
+  await expect(page.getByText('Zahl ohne Einheit: Zweig', { exact: true })).toBeVisible();
 
   await page.goto(`/lebensmittel/${id}/bearbeiten`);
   await expect(page.getByLabel(de.foods.measures.stueck)).toHaveValue('120');
+  await expect(page.getByLabel(de.foods.measures.bare)).toHaveValue('zweig');
+
+  await page.goto('/lebensmittel/knoblauch/bearbeiten');
+  const bare = page.getByLabel(de.foods.measures.bare);
+  await expect(bare).toHaveValue('');
+  await expect(bare.locator('option:checked')).toHaveText('Richtwert (Zehe)');
   await dropFood(page, id);
 });
 

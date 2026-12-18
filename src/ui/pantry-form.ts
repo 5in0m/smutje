@@ -1,5 +1,6 @@
 // Pantry list and editor: search, expiry label, amount, quick dates, form fields and findings (ARCHITECTURE.md §8, ADR-011, ADR-012).
 import { parseDecimal } from '../domain/model/decimal.ts';
+import type { PieceName } from '../domain/ingredients/format-line.ts';
 import { daysUntil, expiryState } from '../domain/model/pantry.ts';
 import { isHousehold } from '../domain/foods/household.ts';
 import type { Food, PantryItem } from '../domain/model/schema.ts';
@@ -32,15 +33,18 @@ export function portionsText(n: number): string {
   return n === 1 ? de.pantry.portionsOne : fill(de.pantry.portions, { n });
 }
 
-/** "500 g", "2 Stück", "3 Portionen" for a leftover, or "Menge offen". */
-export function pantryAmount(item: PantryItem): string {
+/** "500 g", "2 Stück" (with `piece` „2 Knollen“), "3 Portionen" for a leftover, or "Menge offen". */
+export function pantryAmount(item: PantryItem, piece?: PieceName): string {
   if (item.leftover !== undefined) return portionsText(item.leftover.portions);
   if (item.amount === undefined) return de.pantry.noAmount;
-  return amountText({
-    amount: item.amount,
-    name: '-',
-    ...(item.unit === undefined ? {} : { unit: item.unit }),
-  });
+  return amountText(
+    {
+      amount: item.amount,
+      name: '-',
+      ...(item.unit === undefined ? {} : { unit: item.unit }),
+    },
+    piece,
+  );
 }
 
 /** The short label of a unit, as in recipes: "TL", "Stück". */

@@ -1,5 +1,5 @@
 // „Umplanen“ in every browser: replan Monday with „Pizza essen gehen“, apply the first variant, undo brings the plan back (M5, ADR-019).
-// Each project replans its own week far ahead, so that the shared server's other tests do not take its places.
+// Each project and each repetition replans its own week far ahead, so that the shared server's other tests do not take its places.
 import { expect, test } from '@playwright/test';
 import { de, fill } from '../../src/ui/i18n/de.ts';
 import {
@@ -17,10 +17,11 @@ const PROJECTS = ['chrome', 'firefox', 'safari', 'tablet', 'phone-safari', 'phon
 const project = () => test.info().project.name;
 
 test('replan Monday with a free text, apply the first variant and undo', async ({ page }) => {
+  const run = test.info().repeatEachIndex;
+  const title = `Lasagne-${project()}-r${String(run)}`;
+  const offset = 600 + 14 * (PROJECTS.length * run + Math.max(0, PROJECTS.indexOf(project())));
   await login(page);
-  const title = `Lasagne-${project()}`;
   const recipeId = await createRecipe(page, { title, totalMinutes: 10 });
-  const offset = 600 + 14 * Math.max(0, PROJECTS.indexOf(project()));
   await syncRecipes(page);
   await syncPlan(page, `/plan?tag=${await dayInBrowser(page, offset)}`);
   const days = await page
@@ -39,6 +40,10 @@ test('replan Monday with a free text, apply the first variant and undo', async (
   await sheet.getByRole('button', { name: de.replan.replace, exact: true }).click();
   await sheet.getByLabel(de.replan.replaceText).fill('Pizza essen gehen');
   await sheet.locator('form').getByRole('button', { name: de.replan.replace }).click();
+  // An answer without variants shows a message instead; name it rather than wait for the heading.
+  const said = sheet.locator('p.message');
+  await expect(sheet.getByRole('heading', { name: de.replan.variants }).or(said)).toBeVisible();
+  await expect(said).toHaveCount(0);
   await expect(sheet.getByRole('heading', { name: de.replan.variants })).toBeVisible();
   const first = sheet.locator('.variant').first();
   await expect(first).toContainText(de.replan.variantMove);

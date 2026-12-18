@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { shoppingSnapshotResponse } from '../../src/domain/contract/shopping.ts';
+import { foodCatalog } from '../../src/domain/foods/catalog.de.ts';
 import { de, fill } from '../../src/ui/i18n/de.ts';
 import { lineAmountText } from '../../src/ui/shopping-view.ts';
 import { expectTidyLayout } from './layout.ts';
@@ -23,6 +24,26 @@ test.describe.configure({ mode: 'default' });
 test.beforeEach(() => {
   test.skip(test.info().project.name !== 'chrome', 'chrome only: one list on the shared server');
 });
+
+/**
+ * Removes the own open lines whose name matches, over the API. The list is never replaced (E18, ADR-074),
+ * so lines of earlier tests stay; a test that adds a line of a fixed name starts by removing it.
+ */
+async function removeOwnLines(page: Page, names: RegExp): Promise<void> {
+  const read = async () => {
+    const response = await page.request.get('/api/sync/shopping');
+    return shoppingSnapshotResponse.parse(await response.json()).list;
+  };
+  const start = await read();
+  if (start === null) throw new Error('no list');
+  for (const line of start.list.lines.filter((l) => l.manual && names.test(l.name))) {
+    const current = await read();
+    const response = await page.request.post(`/api/shopping/lists/${start.list.id}/lines/remove`, {
+      data: { version: current?.version ?? 1, key: line.key },
+    });
+    expect([200, 422]).toContain(response.status()); // 422: not open (bought), stays in the archive
+  }
+}
 
 /** A recipe with the made-up ingredients, planned for today. */
 async function planToday(page: Page, names: string[]): Promise<void> {
@@ -73,14 +94,18 @@ test('create the list from the plan, tick off, send: the line goes to the archiv
   await page.goto('/einkauf');
 
   await openShoppingMore(page);
-  await page.getByRole('button', { name: de.shopping.create }).click();
-  const dialog = page.getByRole('dialog', { name: de.shopping.create });
-  await expect(dialog.getByText(/^\d+ Zeilen$/)).toBeVisible();
-  await dialog
-    .getByRole('button', {
-      name: new RegExp(`^(${de.shopping.create}|${de.shopping.replaceButton})$`),
-    })
-    .click();
+  // Another test may have made the one list already; then the device has it and only matches it.
+  const create = page.getByRole('button', { name: de.shopping.create, exact: true });
+  if (await create.isVisible()) {
+    await create.click();
+    const dialog = page.getByRole('dialog', { name: de.shopping.create });
+    await expect(dialog.getByText(/^\d+ Zeilen$/)).toBeVisible();
+    await dialog.getByRole('button', { name: de.shopping.create, exact: true }).click();
+  } else {
+    await page.getByRole('button', { name: de.shopping.syncPlan }).click();
+    const refresh = page.getByRole('dialog', { name: de.shopping.refresh });
+    await refresh.getByRole('button', { name: de.shopping.apply }).click();
+  }
   await expect(lineButton(page, name)).toBeVisible();
 
   await lineButton(page, name).click();
@@ -93,7 +118,8 @@ test('create the list from the plan, tick off, send: the line goes to the archiv
 
   await send(page, 1);
   const archive = page.locator('details.archive');
-  await expect(archive.getByText(fill(de.shopping.archived, { n: 1 }))).toBeVisible();
+  // The list is never replaced (E18), so the archive holds more than this one line.
+  await expect(archive.getByText(/^Archiviert/)).toBeVisible();
   await expect(archive).not.toHaveAttribute('open');
   await expect(lineButton(page, name)).toBeHidden();
   await openArchive(page);
@@ -109,6 +135,9 @@ test('create the list from the plan, tick off, send: the line goes to the archiv
   await counted.click();
   const refresh = page.getByRole('dialog', { name: de.shopping.refresh });
   await expect(refresh).toBeVisible();
+  await expect(refresh.getByLabel(de.shopping.from)).toHaveValue(await dayInBrowser(page, 0));
+  await expect(refresh.getByLabel(de.shopping.to)).toHaveValue(await dayInBrowser(page, 6));
+  await expect(page.getByText(/^Plan vom /)).toBeVisible();
   await refresh.getByRole('button', { name: de.shopping.apply }).click();
   await syncShopping(page);
   const plain = page.getByRole('button', { name: de.shopping.syncPlan, exact: true });
@@ -270,8 +299,9 @@ test('in the send summary an item can be struck: it stays a purchase but not in 
   ).toHaveCount(0);
 });
 
-/** Buys the named lines over the API on a fresh list, so that the evaluation has purchases (step A1). */
+/** Buys the named lines over the API, so that the evaluation has purchases (step A1). A shorter range first drops lines bought before; the list is never replaced (E18, ADR-074). */
 async function buyOverApi(page: Page, names: string[]): Promise<void> {
+  await createShoppingList(page, 5);
   await createShoppingList(page);
   const snapshot = async () => {
     const response = await page.request.get('/api/sync/shopping');
@@ -428,6 +458,7 @@ test('on the phone: the field comes first, lines are checkboxes, sorting holds, 
   await login(page);
   await planToday(page, [sugar, 'Tomaten']);
   await createShoppingList(page);
+  await removeOwnLines(page, /^Kerzen Handprobe/);
   await syncShopping(page);
 
   // The field is a combobox since E6, and still the first field of the page.
@@ -465,7 +496,7 @@ test('on the phone: the field comes first, lines are checkboxes, sorting holds, 
   await expect(page.getByRole('list', { name: de.shopping.sort.alpha })).toBeVisible();
 
   // Sizes once the list rests: each line at least 56 px high, „⋯“ at least 44 × 44 px.
-  const rows = page.locator('li[data-key]');
+  const rows = page.locator('li[data-key]:visible'); // the folded archive has no size to measure
   await expect(rows.first()).toBeVisible();
   for (const row of await rows.all()) {
     await expect
@@ -484,6 +515,7 @@ test('suggestions while typing: a spelling, a line already there, a product, new
   await login(page);
   await planToday(page, ['Mehl Trefferprobe']);
   await createShoppingList(page);
+  await removeOwnLines(page, /^(Lauch|Zwiebeln Trefferprobe)/);
   await syncShopping(page);
 
   const field = page.getByRole('combobox', { name: de.shopping.addName });
@@ -553,6 +585,7 @@ test.describe('with a finger', () => {
     await login(page);
     await planToday(page, ['Mehl Tippprobe']);
     await createShoppingList(page);
+    await removeOwnLines(page, /^(Lauch|Zwiebel)/); // the second suggestion must not be on the list yet
     await syncShopping(page);
 
     const field = page.getByRole('combobox', { name: de.shopping.addName });
@@ -699,6 +732,7 @@ test('takes the amount from the typed text (E16)', async ({ page }) => {
   await login(page);
   await planToday(page, ['Mengenprobe']);
   await createShoppingList(page);
+  await removeOwnLines(page, /^(Lauch|Dinkelmehl)/);
   await syncShopping(page);
 
   const field = page.getByRole('combobox', { name: de.shopping.addName });
@@ -723,17 +757,22 @@ test('takes the amount from the typed text (E16)', async ({ page }) => {
   await field.fill('Porr 2 Stück');
   await expect(options.first()).toHaveAccessibleName(/^Lauch, Gemüse/);
   await options.first().click();
-  const amount = lineAmountText({
-    key: 'lauch|stueck',
-    name: 'Lauch',
-    amount: 2,
-    unit: 'stueck',
-    aisle: 'gemuese',
-    inPantry: false,
-    manual: true,
-    recipeIds: [],
-    addedAt: '2026-12-05T10:00:00.000Z',
-  });
+  // Lauch counts its Stück as „Stange“ (K11).
+  const amount = lineAmountText(
+    {
+      key: 'lauch|stueck',
+      name: 'Lauch',
+      foodId: 'lauch',
+      amount: 2,
+      unit: 'stueck',
+      aisle: 'gemuese',
+      inPantry: false,
+      manual: true,
+      recipeIds: [],
+      addedAt: '2026-12-05T10:00:00.000Z',
+    },
+    foodCatalog.filter((food) => food.id === 'lauch'),
+  );
   await expect(
     page
       .getByRole('region', { name: de.aisles.gemuese })

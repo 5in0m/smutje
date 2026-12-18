@@ -11,14 +11,18 @@ export const TEST_ACCOUNT = { login: 'crew', name: 'Crew', password: 'erfundenes
  * Collects console errors, warnings and uncaught exceptions of a page. `refusedAt` lets through only the
  * browser's own "Failed to load resource" for a 404 from an address it matches: a refusal the test expects.
  */
-export function watchErrors(page: Page, refusedAt?: RegExp): string[] {
+export function watchErrors(
+  page: Page,
+  refusedAt?: RegExp,
+  statuses: readonly number[] = [404],
+): string[] {
   const errors: string[] = [];
   page.on('console', (message) => {
     if (message.type() !== 'error' && message.type() !== 'warning') return;
     const refused =
       refusedAt !== undefined &&
       message.text().startsWith('Failed to load resource') &&
-      message.text().includes('404') &&
+      statuses.some((status) => message.text().includes(`status of ${String(status)}`)) &&
       refusedAt.test(message.location().url);
     if (refused) return;
     errors.push(message.text());
@@ -266,12 +270,12 @@ export async function syncShopping(page: Page): Promise<void> {
   ).toBeVisible();
 }
 
-/** Creates the shopping list over the API from today to `days` later, replacing an open one. */
+/** Creates the shopping list over the API from today to `days` later, or matches the existing one to that range (E18). */
 export async function createShoppingList(page: Page, days = 6): Promise<void> {
   const from = await dayInBrowser(page, 0);
   const to = await dayInBrowser(page, days);
   const response = await page.request.post('/api/shopping/lists', {
-    data: { from, to, replace: true },
+    data: { from, to },
   });
   expect(response.status()).toBe(201);
 }

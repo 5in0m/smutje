@@ -1,7 +1,7 @@
 // Amounts and grouping of a recipe for the view: persons or multiples (ARCHITECTURE.md §7, ADR-010).
 import type { Ingredient, Recipe, Settings } from '../domain/model/schema.ts';
 import { personFactor, scaleIngredients } from '../domain/model/scale.ts';
-import { formatIngredientLine } from '../domain/ingredients/format-line.ts';
+import { formatIngredientLine, type PieceName } from '../domain/ingredients/format-line.ts';
 
 export const MIN_PERSONS = 1;
 export const MAX_PERSONS = 100;
@@ -33,12 +33,12 @@ export function displayedIngredients(
 }
 
 /** Amount and unit only, e.g. "1–2 EL"; empty without amount. */
-export function amountText(ingredient: Ingredient): string {
+export function amountText(ingredient: Ingredient, piece?: PieceName): string {
   if (ingredient.amount === undefined) return '';
   const bare: Ingredient = { amount: ingredient.amount, name: '' };
   if (ingredient.amountMax !== undefined) bare.amountMax = ingredient.amountMax;
   if (ingredient.unit !== undefined) bare.unit = ingredient.unit;
-  return formatIngredientLine(bare).trim();
+  return formatIngredientLine(bare, piece).trim();
 }
 
 export interface IngredientGroup {

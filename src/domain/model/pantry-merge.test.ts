@@ -60,3 +60,14 @@ describe('mergeItems', () => {
     expect(mergeItems([item(1), item(2, { amount: 2, unit: 'stueck' })], {})).toBeUndefined();
   });
 });
+
+describe('mergeItems with a count without unit (K12, ADR-073)', () => {
+  it('adds 2 onions without unit and 1 stueck: 3, unit of the first', () => {
+    const a = item(1, { name: 'Zwiebel', foodId: 'zwiebel', amount: 2 });
+    delete a.unit;
+    const b = item(2, { name: 'Zwiebel', foodId: 'zwiebel', amount: 1, unit: 'stueck' });
+    const merged = mergeItems([b, a], {});
+    expect(merged?.amount).toBe(3);
+    expect(merged?.unit).toBeUndefined();
+  });
+});

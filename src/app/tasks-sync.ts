@@ -4,6 +4,7 @@ import {
   type ConnectionError,
   type GoogleConnection,
 } from '../domain/calendar/connection.ts';
+import { measuresOf } from '../domain/foods/measures.ts';
 import { lineState } from '../domain/model/shopping.ts';
 import { shoppingLineTitle } from '../domain/model/shopping-title.ts';
 import type { DocumentStore, GoogleFailure } from '../domain/ports.ts';
@@ -11,6 +12,7 @@ import { planTasksSync, taskNote, type RemoteTask } from '../domain/shopping/tas
 import { accessor, type SyncDeps } from './calendar-sync.ts';
 import { checkLines } from './check-lines.ts';
 import { getGoogle } from './google-connection.ts';
+import { listFoods } from './foods.ts';
 import { getCurrentList, listEvents } from './shopping.ts';
 
 /** The title of the list at Google. */
@@ -69,12 +71,17 @@ function currentLines(store: DocumentStore) {
   const current = getCurrentList(store);
   if (current === undefined) return { listId: null, lines: [] };
   const events = listEvents(store, current.list.id).map((entry) => entry.event);
+  const foods = new Map(listFoods(store).foods.map(({ food }) => [food.id, food]));
   return {
     listId: current.list.id,
     lines: current.list.lines.map((line) => ({
       key: line.key,
-      title: shoppingLineTitle(line),
+      title: shoppingLineTitle(
+        line,
+        measuresOf(line.foodId === undefined ? undefined : foods.get(line.foodId)).piece,
+      ),
       state: lineState(events.filter((e) => e.key === line.key)).status,
+      openedAt: line.openedAt ?? line.addedAt ?? current.list.createdAt,
     })),
   };
 }

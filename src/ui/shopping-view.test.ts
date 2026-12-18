@@ -313,6 +313,13 @@ describe('lineAmountText', () => {
     expect(lineAmountText(line('name|kerzen|-'))).toBe('');
   });
 
+  it('names the piece of a food instead of Stück (K11)', () => {
+    const garlic = { ...line('zwiebel|stueck'), foodId: 'knoblauch', amount: 2 };
+    const foods: Food[] = [{ ...foodCatalog[0], id: 'knoblauch' } as Food];
+    expect(lineAmountText(garlic, foods)).toBe('2 Knollen');
+    expect(lineAmountText(garlic)).toBe('2 Stück');
+  });
+
   it('names the pack unit, with the total only for a fill (ADR-048)', () => {
     const wine = {
       ...line('spaghetti|mass'),

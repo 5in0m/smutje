@@ -1,5 +1,6 @@
 // Nutrients of a recipe: the sum over its ingredients and the share per portion (M13, ADR-060; amounts over convertFor, ADR-057).
 import { measuresOf } from '../foods/measures.ts';
+import { unitOf } from '../ingredients/unit-of.ts';
 import {
   NUTRIENT_KEYS,
   nutrientsOf,
@@ -39,11 +40,12 @@ export function recipeNutrition(
     if (ingredient.amount === undefined) continue;
     const food = ingredient.foodId === undefined ? undefined : foods.get(ingredient.foodId);
     const values = food === undefined ? undefined : nutrientsOf(food);
-    // A count without a unit ("2 Zwiebeln") means pieces.
+    // The unit as counted: a word in the name or the food's `bare`, else pieces (ADR-073).
+    const measures = food === undefined ? undefined : measuresOf(food);
     const grams =
-      food === undefined
+      measures === undefined
         ? undefined
-        : convertFor(ingredient.amount, ingredient.unit ?? 'stueck', 'g', measuresOf(food));
+        : convertFor(ingredient.amount, unitOf(ingredient, measures), 'g', measures);
     if (values === undefined || grams === undefined) {
       if (!missing.includes(ingredient.name)) missing.push(ingredient.name);
       continue;

@@ -13,6 +13,7 @@ const line = (key: string, state: TasksSyncLine['state'] = 'planned'): TasksSync
   key,
   title: `Titel ${key}`,
   state,
+  openedAt: '2026-12-17T10:00:00.000Z',
 });
 const task = (id: string, key: string, over: Partial<RemoteTask> = {}): RemoteTask => ({
   taskId: id,
@@ -123,5 +124,44 @@ describe('planTasksSync', () => {
       tasks: [task('t1', 'a'), task('t2', 'a')],
     });
     expect(plan).toEqual({ ...none, remove: ['t2'] });
+  });
+  describe('a task from an earlier life of the line (E19)', () => {
+    const old = '2026-12-16T09:00:00.000Z';
+    const fresh = '2026-12-17T11:00:00.000Z';
+    const inserted = { ...none, insert: [{ key: 'a', title: 'Titel a' }] };
+
+    it('a completed old task does not check the line, which gets a new task', () => {
+      const tasks = [task('t1', 'a', { completed: true, updatedAt: old })];
+      expect(planTasksSync({ listId: L, lines: [line('a')], tasks })).toEqual(inserted);
+    });
+
+    it('an open old task is removed and the line gets a new task', () => {
+      const tasks = [task('t1', 'a', { updatedAt: old })];
+      expect(planTasksSync({ listId: L, lines: [line('a')], tasks })).toEqual({
+        ...inserted,
+        remove: ['t1'],
+      });
+    });
+
+    it('a deleted old task is passed over and the line gets a new task', () => {
+      const tasks = [task('t1', 'a', { deleted: true, updatedAt: old })];
+      expect(planTasksSync({ listId: L, lines: [line('a')], tasks })).toEqual(inserted);
+    });
+
+    it('a task completed after the line was opened checks it', () => {
+      const tasks = [task('t1', 'a', { completed: true, updatedAt: fresh })];
+      expect(planTasksSync({ listId: L, lines: [line('a')], tasks })).toEqual({
+        ...none,
+        checked: ['a'],
+      });
+    });
+
+    it('a completed task without a change time checks the line as before', () => {
+      const tasks = [task('t1', 'a', { completed: true })];
+      expect(planTasksSync({ listId: L, lines: [line('a')], tasks })).toEqual({
+        ...none,
+        checked: ['a'],
+      });
+    });
   });
 });

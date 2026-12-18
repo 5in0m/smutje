@@ -1,5 +1,6 @@
 // The shopping list as shown: archive, groups by aisle (in the order of a store), A–Z, recipe or newest with done ones last, accessible line names, amount and packs (pack unit, ADR-048), price and total, pills of suggestions, open lines, hints (ARCHITECTURE.md §8, ADR-012, ADR-013, ADR-014).
 import type { DeviceEvent } from '../domain/contract/shopping.ts';
+import { measuresOf } from '../domain/foods/measures.ts';
 import { isAvailable } from '../domain/foods/season.ts';
 import { mappedFood, type Suggestion } from '../domain/foods/suggest.ts';
 import { currentPrice, formatCents } from '../domain/model/product.ts';
@@ -212,7 +213,7 @@ export function lineLabel(view: LineView, amount: string, price: string): string
  * „2 Flaschen (1,5 l)“ with packs of a product with fill, „3 Tüten“ without fill (ADR-048), else the
  * amount („600 g“, „3 Stück“), or empty without amount.
  */
-export function lineAmountText(line: ShoppingLine): string {
+export function lineAmountText(line: ShoppingLine, foods: readonly Food[] = []): string {
   if (line.packs !== undefined) {
     const einheit = packUnitText(line.packUnit ?? 'packung', line.packs);
     if (line.pack === undefined) return fill(de.shopping.packsCount, { n: line.packs, einheit });
@@ -221,11 +222,15 @@ export function lineAmountText(line: ShoppingLine): string {
     return fill(de.shopping.packs, { n: line.packs, einheit, menge });
   }
   if (line.amount === undefined) return '';
-  return amountText({
-    amount: line.amount,
-    name: '-',
-    ...(line.unit === undefined ? {} : { unit: line.unit }),
-  });
+  const food = line.foodId === undefined ? undefined : foods.find((f) => f.id === line.foodId);
+  return amountText(
+    {
+      amount: line.amount,
+      name: '-',
+      ...(line.unit === undefined ? {} : { unit: line.unit }),
+    },
+    measuresOf(food).piece,
+  );
 }
 
 /** The price per pack: the product's current one where the device knows it, else the one of the list. */

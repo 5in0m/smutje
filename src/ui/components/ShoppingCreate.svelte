@@ -1,9 +1,8 @@
-<!-- Dialog "Zettel erstellen": period (today to today + 6), number of lines from the preview, "Ersetzen" while the old list has open lines (ADR-013). -->
+<!-- Dialog "Zettel erstellen", only without a list on the device: range (today to today + 6), number of lines from the preview (ADR-013, ADR-074). -->
 <script lang="ts">
   import { tip } from '../tip.ts';
   import Close from '../icons/Close.svelte';
   import Plus from '../icons/Plus.svelte';
-  import Swap from '../icons/Swap.svelte';
   import { onMount } from 'svelte';
   import { writeResponse } from '../../domain/contract/recipes.ts';
   import { previewResponse } from '../../domain/contract/shopping.ts';
@@ -14,13 +13,10 @@
 
   let {
     offline,
-    hasOpen,
     onCreated,
     onClose,
   }: {
     offline: boolean;
-    /** The current list still has open lines: creating replaces it only after "Ersetzen". */
-    hasOpen: boolean;
     onCreated: (tx: number) => Promise<void>;
     onClose: () => void;
   } = $props();
@@ -32,8 +28,6 @@
   let count = $state<number | undefined>(undefined);
   let busy = $state(false);
   let message = $state('');
-  // svelte-ignore state_referenced_locally
-  let mustReplace = $state(hasOpen);
 
   onMount(() => {
     dialog?.showModal();
@@ -55,11 +49,10 @@
     void preview();
   });
 
-  async function create(replace: boolean): Promise<void> {
+  async function create(): Promise<void> {
     busy = true;
     message = '';
-    const body = replace ? { from, to, replace: true } : { from, to };
-    const result = await sendJson('POST', '/api/shopping/lists', body, writeResponse);
+    const result = await sendJson('POST', '/api/shopping/lists', { from, to }, writeResponse);
     busy = false;
     if (result.ok) {
       dialog?.close();
@@ -67,8 +60,7 @@
       onClose();
       return;
     }
-    if (result.error === 'open-list') mustReplace = true;
-    else message = result.status === 0 ? de.shopping.needOnline : de.shopping.failed;
+    message = result.status === 0 ? de.shopping.needOnline : de.shopping.failed;
   }
 </script>
 
@@ -93,30 +85,17 @@
     </label>
   </div>
   {#if count !== undefined}<p class="count">{fill(de.shopping.lines, { n: count })}</p>{/if}
-  {#if mustReplace}<p class="warn" role="status">{de.shopping.replace}</p>{/if}
   {#if message}<p class="message" role="alert">{message}</p>{/if}
   <div class="button-row">
-    {#if mustReplace}
-      <button
-        use:tip={de.tips.shopping.replace}
-        type="button"
-        class="secondary"
-        disabled={offline || busy || to < from}
-        onclick={() => create(true)}
-        ><Swap />
-        {de.shopping.replaceButton}
-      </button>
-    {:else}
-      <button
-        use:tip={de.tips.shopping.create}
-        type="button"
-        class="primary"
-        disabled={offline || busy || to < from}
-        onclick={() => create(false)}
-        ><Plus />
-        {de.shopping.create}
-      </button>
-    {/if}
+    <button
+      use:tip={de.tips.shopping.create}
+      type="button"
+      class="primary"
+      disabled={offline || busy || to < from}
+      onclick={create}
+      ><Plus />
+      {de.shopping.create}
+    </button>
     <button use:tip={de.tips.common.cancel} class="secondary" type="button" onclick={close}
       ><Close />{de.shopping.cancel}</button
     >
@@ -143,11 +122,8 @@
   .count {
     color: var(--muted);
   }
-  .warn,
   .message {
     font-weight: 600;
-  }
-  .message {
     color: var(--danger);
   }
 </style>

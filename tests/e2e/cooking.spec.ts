@@ -255,7 +255,7 @@ test('„Vorgekocht“ in the fridge makes the entry „Bereit“, „Gegessen�
   page,
 }) => {
   test.skip(project() !== 'chrome', 'One browser is enough, like the neighbours.');
-  const tag = `Vorgekocht ${project()}`;
+  const tag = `Vorgekocht ${project()} r${String.fromCharCode(97 + test.info().repeatEachIndex)}`; // a letter: food names ignore digits
   await login(page);
   const errors = watchErrors(page);
   const { recipeId } = await prepare(page, tag);

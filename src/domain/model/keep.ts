@@ -1,5 +1,6 @@
 // What runs short: foods kept „never empty“ with an optional minimum, counted over all locations; closed packs only when the minimum is in packs (P34, V10, ADR-053).
 import { measuresOf } from '../foods/measures.ts';
+import { stockUnitOf } from '../ingredients/unit-of.ts';
 import { convertFor } from './measure.ts';
 import { packUnitOf, stockView } from './package.ts';
 import {
@@ -40,13 +41,15 @@ export function closedPacks(
   item: PantryItem,
   unit: UnitCode,
   products: ReadonlyMap<string, Product>,
+  measures: FoodMeasures = {},
 ): number {
   const product = item.productId === undefined ? undefined : products.get(item.productId);
   if (product !== undefined && countUnitOf(packUnitOf(product)) === unit) {
     const view = stockView(item, product);
     if (view !== undefined) return view.packs;
   }
-  if (item.amount !== undefined && item.unit === unit) return Math.floor(item.amount + 1e-9);
+  if (item.amount !== undefined && stockUnitOf(item, measures) === unit)
+    return Math.floor(item.amount + 1e-9);
   return 0;
 }
 
@@ -59,16 +62,17 @@ export function keepHave(
 ): number {
   let have = 0;
   for (const item of items) {
+    const itemUnit = stockUnitOf(item, measures);
     if (isPackUnit(unit)) {
-      const packs = closedPacks(item, unit, products);
+      const packs = closedPacks(item, unit, products, measures);
       // A count unit with a weight (Stück) has no real pack: stock in g or ml counts over the measures (K8).
       const weighs = (MEASURE_COUNT_UNITS as readonly string[]).includes(unit);
-      const other = item.amount !== undefined && item.unit !== undefined && item.unit !== unit;
+      const other = item.amount !== undefined && itemUnit !== undefined && itemUnit !== unit;
       if (packs === 0 && weighs && other) {
-        have += convertFor(item.amount ?? 0, item.unit, unit, measures) ?? 0;
+        have += convertFor(item.amount ?? 0, itemUnit, unit, measures) ?? 0;
       } else have += packs;
-    } else if (item.amount !== undefined && item.unit !== undefined) {
-      have += convertFor(item.amount, item.unit, unit, measures) ?? 0;
+    } else if (item.amount !== undefined && itemUnit !== undefined) {
+      have += convertFor(item.amount, itemUnit, unit, measures) ?? 0;
     }
   }
   return have;

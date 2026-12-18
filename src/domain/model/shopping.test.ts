@@ -14,10 +14,10 @@ import { defaultSettings } from './settings.ts';
 import {
   buildShoppingList,
   canTransition,
-  diffShoppingLists,
   estimateTotalCents,
   lineKey,
   lineState,
+  sameLine,
 } from './shopping.ts';
 
 const id = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -370,35 +370,101 @@ describe('buildShoppingList with the fill of a product', () => {
   });
 });
 
-describe('diffShoppingLists', () => {
-  it('finds a new, a changed and a removed line by key', () => {
-    const before = build();
-    const after = build([
-      stock(1, { foodId: 'spaghetti', amount: 200, unit: 'g' }),
-      stock(2, { foodId: 'zwiebel', amount: 10, unit: 'stueck' }),
+describe('buildShoppingList: whole and part (K11, ADR-073)', () => {
+  const garlic = food('knoblauch', 'Knoblauch', 'gemuese');
+  const thyme = food('thymian', 'Thymian', 'kraeuter');
+  const onion = food('zwiebel', 'Zwiebel', 'gemuese');
+  const parsley = food('petersilie', 'Petersilie', 'kraeuter');
+  const dish = (ingredients: Recipe['ingredients']): Recipe => ({ ...recipe, ingredients });
+  const run = (
+    ingredients: Recipe['ingredients'],
+    pantry: PantryItem[] = [],
+    products: Product[] = [],
+  ) =>
+    buildShoppingList({
+      from: '2026-11-23',
+      to: '2026-11-29',
+      plan: [entry(1, '2026-11-23', 1)],
+      recipes: [dish(ingredients)],
+      pantry,
+      products,
+      foods: [garlic, thyme, onion, parsley],
+      settings: defaultSettings,
+    });
+
+  it('sums cloves, a bulb and grams of garlic into whole bulbs', () => {
+    const lines = run([
+      { amount: 3, name: 'Knoblauchzehen', foodId: 'knoblauch' },
+      { amount: 1, unit: 'zehe', name: 'Knoblauch', foodId: 'knoblauch' },
+      { amount: 20, unit: 'g', name: 'Knoblauch', foodId: 'knoblauch' },
     ]);
-    const extra: ShoppingLine = {
-      key: 'name|hefe|-',
-      name: 'Hefe',
-      aisle: 'sonstiges',
-      inPantry: false,
-      manual: true,
-      recipeIds: [],
-    };
-    const diff = diffShoppingLists(before, [...after, extra]);
-    expect(diff.added).toEqual([extra]);
-    expect(diff.changed).toEqual([
-      { before: byKey(before, 'spaghetti|mass'), after: byKey(after, 'spaghetti|mass') },
-    ]);
-    expect(diff.removed.map((line) => line.key)).toEqual(['zwiebel|stueck']);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ key: 'knoblauch|stueck', amount: 1, unit: 'stueck' });
   });
 
-  it('ignores the field order', () => {
-    const lines = build();
-    const reordered = lines.map(
-      (line) => Object.fromEntries(Object.entries(line).reverse()) as ShoppingLine,
+  it('counts a bulb and cloves together', () => {
+    const lines = run([
+      { amount: 1, name: 'Knolle Knoblauch', foodId: 'knoblauch' },
+      { amount: 3, name: 'Knoblauchzehen', foodId: 'knoblauch' },
+    ]);
+    expect(lines).toMatchObject([{ key: 'knoblauch|stueck', amount: 2 }]);
+  });
+
+  it('subtracts a bulb in the pantry from cloves', () => {
+    const lines = run(
+      [{ amount: 3, name: 'Knoblauchzehen', foodId: 'knoblauch' }],
+      [stock(1, { foodId: 'knoblauch', amount: 1, unit: 'stueck' })],
     );
-    expect(diffShoppingLists(lines, reordered).changed).toEqual([]);
+    expect(lines).toEqual([]);
+  });
+
+  it('counts a number without unit as Stück against the pantry', () => {
+    const lines = run(
+      [{ amount: 2, name: 'Zwiebeln', foodId: 'zwiebel' }],
+      [stock(1, { foodId: 'zwiebel', amount: 3, unit: 'stueck' })],
+    );
+    expect(lines).toEqual([]);
+  });
+
+  it('buys sprigs of thyme by the bunch', () => {
+    const lines = run([{ amount: 5, name: 'Thymianzweige', foodId: 'thymian' }]);
+    expect(lines).toMatchObject([{ key: 'thymian|bund', amount: 1, unit: 'bund' }]);
+  });
+
+  it('lets the fill of a product decide over the buying unit', () => {
+    const net: Product = {
+      id: id(320),
+      name: 'Knoblauch 3 Stück Netz',
+      foodId: 'knoblauch',
+      eans: [],
+      pack: { amount: 3, unit: 'stueck' },
+      prices: [],
+    };
+    const lines = run(
+      [{ amount: 5, unit: 'stueck', name: 'Knoblauch', foodId: 'knoblauch' }],
+      [],
+      [net],
+    );
+    expect(lines).toMatchObject([{ key: 'knoblauch|stueck', packs: 2 }]);
+  });
+
+  it('keeps volume where parsley has no density', () => {
+    const lines = run([{ amount: 2, unit: 'el', name: 'Petersilie', foodId: 'petersilie' }]);
+    expect(lines).toMatchObject([{ key: 'petersilie|volume' }]);
+  });
+});
+
+describe('sameLine', () => {
+  it('ignores openedAt', () => {
+    const [line] = build();
+    if (line === undefined) throw new Error('no line');
+    expect(sameLine({ ...line, openedAt: '2026-12-10T08:00:00.000Z' }, line)).toBe(true);
+  });
+
+  it('sees another amount', () => {
+    const [line] = build();
+    if (line === undefined) throw new Error('no line');
+    expect(sameLine({ ...line, amount: (line.amount ?? 0) + 1 }, line)).toBe(false);
   });
 });
 

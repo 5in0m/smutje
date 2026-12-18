@@ -1,4 +1,4 @@
-// Tests the shopping list endpoints over real HTTP with a session: 401, create with 409 open-list, lines, remove an own line (E15), set its amount (E17), events, snapshot with people (ADR-007, ADR-013, ADR-017).
+// Tests the shopping list endpoints over real HTTP with a session: 401, create matches an existing list, lines, remove an own line (E15), set its amount (E17), events, snapshot with people (ADR-007, ADR-013, ADR-017).
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -100,7 +100,7 @@ describe('shopping list over HTTP', () => {
     }
   });
 
-  it('previews, creates, adds a line, refuses a second list while it is open, takes events', async () => {
+  it('previews, creates, adds a line, takes events', async () => {
     const preview = previewResponse.parse((await call('POST', '/api/shopping/preview', WEEK)).body);
     expect(preview).toEqual({ lines: [] });
     const created = await call('POST', '/api/shopping/lists', WEEK);
@@ -109,10 +109,6 @@ describe('shopping list over HTTP', () => {
     expect(
       await call('POST', `/api/shopping/lists/${id}/lines`, { version: 1, name: 'Frische Hefe' }),
     ).toMatchObject({ status: 200, body: { version: 2 } });
-    expect(await call('POST', '/api/shopping/lists', WEEK)).toEqual({
-      status: 409,
-      body: { error: 'open-list' },
-    });
     expect(await call('POST', `/api/shopping/lists/${id}/refresh`, { version: 1 })).toMatchObject({
       status: 409,
       body: { error: 'conflict', actualVersion: 2 },
@@ -170,26 +166,28 @@ describe('shopping list over HTTP', () => {
     const created = await call('POST', '/api/shopping/lists', {
       from: '2099-02-02',
       to: '2099-02-08',
-      replace: true,
     });
-    const { id } = created.body as { id: string };
+    const { id, version: v1 } = created.body as { id: string; version: number };
+    const at = (n: number): number => v1 + n - 1; // the one list lives on: versions count on from its own
     const product = await call('POST', '/api/products', {
       product: { name: 'Hafermilch 1 l', eans: [], pack: { amount: 1, unit: 'l' } },
       cents: 189,
     });
     const productId = (product.body as { id: string }).id;
     const lines = `/api/shopping/lists/${id}/lines`;
-    expect(await call('POST', lines, { version: 1, name: 'Klopapier' })).toMatchObject({
+    expect(await call('POST', lines, { version: at(1), name: 'Klopapier' })).toMatchObject({
       status: 200,
     });
-    expect(await call('POST', lines, { version: 2, name: 'Milch', productId: ID })).toMatchObject({
+    expect(
+      await call('POST', lines, { version: at(2), name: 'Milch', productId: ID }),
+    ).toMatchObject({
       status: 422,
       body: { findings: [{ path: 'productId', code: 'unknown-product' }] },
     });
-    expect(await call('POST', lines, { version: 2, name: 'Milch', productId })).toMatchObject({
+    expect(await call('POST', lines, { version: at(2), name: 'Milch', productId })).toMatchObject({
       status: 200,
     });
-    expect(await call('POST', lines, { version: 3, name: 'X', foodId: 'Kein Slug' })).toEqual({
+    expect(await call('POST', lines, { version: at(3), name: 'X', foodId: 'Kein Slug' })).toEqual({
       status: 400,
       body: { error: 'bad-request' },
     });
@@ -206,16 +204,19 @@ describe('shopping list over HTTP', () => {
     const created = await call('POST', '/api/shopping/lists', {
       from: '2099-03-02',
       to: '2099-03-08',
-      replace: true,
     });
-    const { id } = created.body as { id: string };
+    const { id, version: v1 } = created.body as { id: string; version: number };
+    const at = (n: number): number => v1 + n - 1; // the one list lives on: versions count on from its own
     const lines = `/api/shopping/lists/${id}/lines`;
     const body = { name: 'Haferflocken', key: 'name|haferflocken|-' };
     const first = await call('POST', lines, body);
-    expect(first).toMatchObject({ status: 200, body: { version: 2 } });
+    expect(first).toMatchObject({ status: 200, body: { version: at(2) } });
     const again = await call('POST', lines, body);
-    expect(again).toEqual({ status: 200, body: { version: 2, tx: expect.any(Number) as number } });
-    expect(await call('POST', lines, { version: 2, name: 'Haferflocken' })).toMatchObject({
+    expect(again).toEqual({
+      status: 200,
+      body: { version: at(2), tx: expect.any(Number) as number },
+    });
+    expect(await call('POST', lines, { version: at(2), name: 'Haferflocken' })).toMatchObject({
       status: 422,
       body: { findings: [{ path: 'name', code: 'duplicate-line' }] },
     });
@@ -242,7 +243,7 @@ describe('shopping list over HTTP', () => {
       },
     });
     const recipeId = (recipe.body as { id: string }).id;
-    const week = { from: '2099-04-06', to: '2099-04-12', replace: true };
+    const week = { from: '2099-04-06', to: '2099-04-12' };
     expect(
       (
         await call('POST', '/api/plan', {
@@ -251,63 +252,89 @@ describe('shopping list over HTTP', () => {
       ).status,
     ).toBe(201);
     const created = await call('POST', '/api/shopping/lists', week);
-    const { id } = created.body as { id: string };
-    await call('POST', `/api/shopping/lists/${id}/lines`, { version: 1, name: 'Löschtest' });
+    const { id, version: v1 } = created.body as { id: string; version: number };
+    const at = (n: number): number => v1 + n - 1; // the one list lives on: versions count on from its own
+    await call('POST', `/api/shopping/lists/${id}/lines`, { version: at(1), name: 'Löschtest' });
     const remove = `/api/shopping/lists/${id}/lines/remove`;
     const own = 'name|löschtest|-';
     const before = shoppingSnapshotResponse.parse((await call('GET', '/api/sync/shopping')).body);
     const planKey = before.list?.list.lines.find((line) => !line.manual)?.key ?? '';
     expect(planKey).not.toBe('');
 
-    expect(await call('POST', remove, { version: 1, key: own })).toMatchObject({
+    expect(await call('POST', remove, { version: at(1), key: own })).toMatchObject({
       status: 409,
-      body: { error: 'conflict', actualVersion: 2 },
+      body: { error: 'conflict', actualVersion: at(2) },
     });
-    expect(await call('POST', remove, { version: 2, key: planKey })).toMatchObject({
+    expect(await call('POST', remove, { version: at(2), key: planKey })).toMatchObject({
       status: 422,
       body: { findings: [{ path: 'key', code: 'not-manual' }] },
     });
     expect(
-      await call('POST', `/api/shopping/lists/${ID}/lines/remove`, { version: 2, key: own }),
+      await call('POST', `/api/shopping/lists/${ID}/lines/remove`, { version: at(2), key: own }),
     ).toEqual({
       status: 404,
       body: { error: 'not-found' },
     });
-    expect(await call('POST', remove, { version: 2 })).toMatchObject({ status: 400 });
-    expect(await call('POST', remove, { version: 2, key: own })).toEqual({
+    expect(await call('POST', remove, { version: at(2) })).toMatchObject({ status: 400 });
+    expect(await call('POST', remove, { version: at(2), key: own })).toEqual({
       status: 200,
-      body: { version: 3, tx: expect.any(Number) as number },
+      body: { version: at(3), tx: expect.any(Number) as number },
     });
     const after = shoppingSnapshotResponse.parse((await call('GET', '/api/sync/shopping')).body);
-    expect(after.list?.list.lines.map((line) => line.key)).toEqual([planKey]);
+    const keys = after.list?.list.lines.map((line) => line.key) ?? [];
+    expect(keys).toContain(planKey);
+    expect(keys).not.toContain(own); // other tests share the list, so only this one's lines count
   });
 
   it('sets and removes the amount of an own line (E17)', async () => {
-    const week = { from: '2099-05-04', to: '2099-05-10', replace: true };
+    const week = { from: '2099-05-04', to: '2099-05-10' };
     const created = await call('POST', '/api/shopping/lists', week);
-    const { id } = created.body as { id: string };
-    await call('POST', `/api/shopping/lists/${id}/lines`, { version: 1, name: 'Mengentest' });
+    const { id, version: v1 } = created.body as { id: string; version: number };
+    const at = (n: number): number => v1 + n - 1; // the one list lives on: versions count on from its own
+    await call('POST', `/api/shopping/lists/${id}/lines`, { version: at(1), name: 'Mengentest' });
     const amount = `/api/shopping/lists/${id}/lines/amount`;
     const own = 'name|mengentest|-';
 
     expect(
-      await call('POST', amount, { version: 1, key: own, amount: 1, unit: 'kg' }),
-    ).toMatchObject({ status: 409, body: { error: 'conflict', actualVersion: 2 } });
+      await call('POST', amount, { version: at(1), key: own, amount: 1, unit: 'kg' }),
+    ).toMatchObject({ status: 409, body: { error: 'conflict', actualVersion: at(2) } });
     expect(
-      await call('POST', amount, { version: 2, key: own, amount: -1, unit: null }),
+      await call('POST', amount, { version: at(2), key: own, amount: -1, unit: null }),
     ).toMatchObject({ status: 400 });
     expect(
-      await call('POST', amount, { version: 2, key: own, amount: null, unit: 'g' }),
+      await call('POST', amount, { version: at(2), key: own, amount: null, unit: 'g' }),
     ).toMatchObject({ status: 422, body: { findings: [{ code: 'unit-without-amount' }] } });
-    expect(await call('POST', amount, { version: 2, key: own, amount: 1, unit: 'kg' })).toEqual({
-      status: 200,
-      body: { version: 3, tx: expect.any(Number) as number },
-    });
+    expect(await call('POST', amount, { version: at(2), key: own, amount: 1, unit: 'kg' })).toEqual(
+      {
+        status: 200,
+        body: { version: at(3), tx: expect.any(Number) as number },
+      },
+    );
     const after = shoppingSnapshotResponse.parse((await call('GET', '/api/sync/shopping')).body);
     expect(after.list?.list.lines.find((line) => line.name === 'Mengentest')).toMatchObject({
       key: 'name|mengentest|kg',
       amount: 1,
       unit: 'kg',
     });
+  });
+
+  it('matches the one list on a second create and changes its range on refresh (E18, ADR-074)', async () => {
+    const snapshot = shoppingSnapshotResponse.parse((await call('GET', '/api/sync/shopping')).body);
+    const entry = snapshot.list;
+    if (entry === null) throw new Error('no list');
+    const { id } = entry.list;
+    const again = await call('POST', '/api/shopping/lists', WEEK);
+    expect(again).toMatchObject({ status: 201, body: { id, version: entry.version + 1 } });
+    const refresh = `/api/shopping/lists/${id}/refresh`;
+    const version = entry.version + 1;
+    expect(await call('POST', refresh, { version, from: '2099-01-01' })).toEqual({
+      status: 400,
+      body: { error: 'bad-request' },
+    });
+    expect(
+      await call('POST', refresh, { version, from: '2099-01-02', to: '2099-01-08' }),
+    ).toMatchObject({ status: 200, body: { version: version + 1 } });
+    const after = shoppingSnapshotResponse.parse((await call('GET', '/api/sync/shopping')).body);
+    expect(after.list?.list).toMatchObject({ id, from: '2099-01-02', to: '2099-01-08' });
   });
 });

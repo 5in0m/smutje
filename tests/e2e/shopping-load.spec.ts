@@ -67,7 +67,7 @@ function pageLog(page: Page): string[] {
 /** Logs in, makes sure there is a list on the device and starts on „Heute“ with a breakable store. */
 async function startWithList(page: Page): Promise<void> {
   await login(page);
-  // An open list is refused (409) and used.
+  // An existing list is matched to the range (201); 409 only when another test wrote at the same moment.
   const created = await page.request.post('/api/shopping/lists', {
     data: { from: await dayInBrowser(page, 0), to: await dayInBrowser(page, 6) },
   });

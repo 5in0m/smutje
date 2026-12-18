@@ -455,7 +455,7 @@
   {:else if r.name === 'settings'}
     <Settings {me} {device} {store} {onLogout} />
   {:else if r.name === 'settings-household'}
-    <SettingsHousehold {me} {device} {offline} {notify} />
+    <SettingsHousehold {me} {device} {store} {offline} {notify} />
   {:else if r.name === 'settings-data'}
     <SettingsData />
   {:else if r.name === 'settings-keys'}

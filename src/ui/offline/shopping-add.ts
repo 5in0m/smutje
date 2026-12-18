@@ -1,16 +1,17 @@
 // Puts one line on the shopping list: on the server with a connection, else waiting on the device until „Senden“; shared by „Was fehlt?“ and „Wird knapp“ (P34, step V11, ADR-043).
-import { writeResponse } from '../../domain/contract/recipes.ts';
+import { invalidResponse, writeResponse } from '../../domain/contract/recipes.ts';
 import { sendJson } from '../api/client.ts';
 import type { LocalStore } from '../local/store.ts';
 import type { AddChoice } from '../shopping-view.ts';
 import type { DeviceState } from './device.ts';
 import { addPendingLine, pendingOfAdd, type Catalog, type Clock } from './shopping-local.ts';
 
-/** `added`: the server has it (`tx` of its command); `waiting`: it waits on the device; `there`: a line with this key is already on the list, nothing was written; `failed`: the server refused. */
+/** `added`: the server has it (`tx` of its command); `waiting`: it waits on the device; `there`: a line with this key is already on the list, nothing was written; `elsewhere`: the server already has a line with this key (another device or the plan put it there), nothing was written; `failed`: the server refused. */
 export type AddOutcome =
   | { kind: 'added'; tx: number }
   | { kind: 'waiting' }
   | { kind: 'there'; key: string }
+  | { kind: 'elsewhere'; key: string }
   | { kind: 'failed' };
 
 export interface AddInput {
@@ -47,6 +48,17 @@ export async function putLineOnList(input: AddInput): Promise<AddOutcome> {
     writeResponse,
     input.fetcher,
   );
-  if (!result.ok) return result.status === 0 ? writeDown(input) : { kind: 'failed' };
+  if (!result.ok) {
+    if (result.status === 0) return writeDown(input);
+    const invalid = invalidResponse.safeParse(result.body);
+    if (invalid.success && invalid.data.findings.some((f) => f.code === 'duplicate-line')) {
+      const { list, choice, catalog, clock } = input;
+      return {
+        kind: 'elsewhere',
+        key: addPendingLine({ listId: list.id, ...choice, ...catalog }, clock).key,
+      };
+    }
+    return { kind: 'failed' };
+  }
   return { kind: 'added', tx: result.value.tx };
 }

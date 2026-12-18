@@ -69,6 +69,9 @@ describe('suggestFoodExtras', () => {
       zehe: null,
       bund: null,
       scheibe: 9999,
+      zweig: null,
+      blatt: null,
+      stange: null,
       allergens: ['sellerie', 'nuss'],
     };
     const result = await extras(JSON.stringify(answer));

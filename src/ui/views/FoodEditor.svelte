@@ -52,6 +52,7 @@
   import { formToAllergens } from '../allergen-form.ts';
   import type { AllergenCode } from '../../domain/model/schema.ts';
   import {
+    measureDefaults,
     measurePlaceholders,
     measuresToForm,
     withMeasures,
@@ -705,6 +706,7 @@
         <MeasureFields
           bind:form={measuresForm}
           placeholders={measurePlaceholders({ id: saved.id, aisle })}
+          defaults={measureDefaults({ id: saved.id, aisle })}
           disabled={locked}
           bad={measuresBad}
         />

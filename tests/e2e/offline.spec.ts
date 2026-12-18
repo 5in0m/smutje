@@ -379,6 +379,41 @@ test('the shopping list is ticked off without network and sent later', async ({
   ).toBeVisible();
 });
 
+test('unsent changes of the list are discarded in Haushalt', async ({ page, context }) => {
+  test.skip(project() !== 'offline-chrome', 'offline-chrome only: one list on the shared server');
+  const name = `Zettelverwurf ${String(test.info().repeatEachIndex)}`;
+  await login(page);
+  const recipeId = await createRecipe(page, {
+    title: `Zettel ${name}`,
+    ingredients: [{ amount: 100, unit: 'g', name }],
+  });
+  await createPlanEntry(page, { date: await dayInBrowser(page, 0), recipeId });
+  await createShoppingList(page);
+  await syncShopping(page);
+  await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
+
+  await context.setOffline(true);
+  await page.reload();
+  const line = page.getByRole('checkbox', { name: new RegExp(`^${name}`) });
+  await line.click();
+  const unsent = page.getByText(fill(de.shopping.sendBar, { n: 1 }));
+  await expect(unsent).toBeVisible();
+
+  await page.goto('/einstellungen/haushalt');
+  const button = page.getByRole('button', { name: fill(de.discardPending.button, { n: 1 }) });
+  await button.hover();
+  await page.mouse.down();
+  await page.waitForTimeout(800);
+  await page.mouse.up();
+  await page.getByRole('button', { name: de.discardPending.yes }).click();
+  await expect(page.getByText(fill(de.discardPending.done, { n: 1 }))).toBeVisible();
+
+  await page.goto('/einkauf');
+  await expect(page.getByText(fill(de.shopping.sendBar, { n: 1 }))).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: new RegExp(`^${name}`) })).not.toBeChecked();
+  await context.setOffline(false);
+});
+
 test('the basket is filled and confirmed without network and booked later', async ({
   page,
   context,

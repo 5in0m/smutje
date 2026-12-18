@@ -11,6 +11,7 @@ import {
 } from './schema.ts';
 import { baseUnitOf, convertFor } from './measure.ts';
 import { measuresOf } from '../foods/measures.ts';
+import { stockUnitOf } from '../ingredients/unit-of.ts';
 import { toBase, UNIT_CODES, unitFamily, type UnitCode } from './units.ts';
 
 const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -110,7 +111,7 @@ const leadsFamily = (unit: UnitCode): boolean =>
 /**
  * The family a food is summed in on the list, first rule that fits (P38, ADR-057): the minimum stock
  * (a pack unit in the fill of its product, as `keepTarget`), the fill of its product (`firstFill`), the
- * first pantry item by id with an amount in mass, volume or a count unit with a weight, else the first
+ * unit it is bought in where every need converts (K11), the first pantry item by id with an amount in mass, volume or a count unit with a weight, else the first
  * ingredient. Changing it changes the key of the line (Falle „Rechenfamilie bestimmt den Schlüssel“).
  */
 export function calcFamily(
@@ -127,15 +128,27 @@ export function calcFamily(
   }
   const fill = firstFill(foodId, ctx.products);
   if (fill !== undefined) return familyOf(fill.unit);
+  // The unit the food is bought in, where every need with an amount converts into it (P57, ADR-073).
+  const measures = measuresOf(ctx.food);
+  const buy = measures.buy;
+  const counted = units.filter((unit): unit is UnitCode => unit !== undefined);
+  if (
+    buy !== undefined &&
+    counted.length > 0 &&
+    counted.every((unit) => convertFor(1, unit, buy, measures) !== undefined)
+  ) {
+    return familyOf(buy);
+  }
   const stocked = ctx.pantry
+    .map((item) => ({ item, unit: stockUnitOf(item, measures) }))
     .filter(
-      (item) =>
+      ({ item, unit }) =>
         item.foodId === foodId &&
         item.amount !== undefined &&
-        item.unit !== undefined &&
-        leadsFamily(item.unit),
+        unit !== undefined &&
+        leadsFamily(unit),
     )
-    .sort((a, b) => compareText(a.id, b.id));
+    .sort((a, b) => compareText(a.item.id, b.item.id));
   const first = stocked[0];
   if (first !== undefined) return familyOf(first.unit);
   return familyOf(units[0]);

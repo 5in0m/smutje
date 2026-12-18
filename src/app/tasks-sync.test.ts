@@ -62,11 +62,12 @@ class FakeTasks {
       return Promise.resolve({ ok: false as const, reason: 'not-found' as const });
     return Promise.resolve({
       ok: true as const,
-      value: [...this.tasks.values()].map(({ taskId, notes, completed, deleted }) => ({
+      value: [...this.tasks.values()].map(({ taskId, notes, completed, deleted, updatedAt }) => ({
         taskId,
         ...(notes === undefined ? {} : { notes }),
         completed,
         deleted,
+        ...(updatedAt === undefined ? {} : { updatedAt }),
       })),
     });
   }
@@ -185,6 +186,35 @@ describe('syncGoogleTasks', () => {
     expect(sent.ok).toBe(true);
     expect(await run()).toMatchObject({ ran: true, completed: 1, checked: 0 });
     expect(google.byNote(keys['Brot'] ?? '')?.completed).toBe(true);
+  });
+
+  it('a line open again gets a new task although its old one is completed at Google', async () => {
+    await run();
+    const key = keys['Milch'] ?? '';
+    google.outside(google.byNote(key)?.taskId ?? '', {
+      completed: true,
+      updatedAt: '2026-12-02T09:00:00.000Z',
+    });
+    // What `refreshShoppingList` does for a bought line the plan needs again: no events, `openedAt` now.
+    const current = getCurrentList(store);
+    if (current === undefined) throw new Error('no list');
+    const lines = current.list.lines.map((l) =>
+      l.key === key ? { ...l, openedAt: '2026-12-02T09:30:00.000Z' } : l,
+    );
+    const written = store.write({ command: 'test', by: ID(900), at: NOW }, [
+      {
+        type: 'put',
+        kind: 'shopping-list',
+        id: listId,
+        expectedVersion: current.version,
+        data: { ...current.list, lines },
+      },
+    ]);
+    expect(written.ok).toBe(true);
+    expect(await run()).toMatchObject({ ran: true, checked: 0, inserted: 1 });
+    expect(events()).toHaveLength(0);
+    const forKey = [...google.tasks.values()].filter((t) => t.notes?.endsWith(`:${key}`));
+    expect(forKey.map((t) => t.completed)).toEqual([true, false]);
   });
 
   it('a task deleted at Google changes nothing, and the line gets no new one', async () => {

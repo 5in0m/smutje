@@ -147,3 +147,11 @@ describe('keepHave over the measures of a food (K8)', () => {
     ]);
   });
 });
+
+describe('shortOfKeep with a count without unit (K12, ADR-073)', () => {
+  it('is not short: minimum 2 stueck onions, 3 onions without unit', () => {
+    const onions = food('zwiebel', 'Zwiebel', { min: 2, unit: 'stueck' });
+    const stock = item({ name: 'Zwiebel', foodId: 'zwiebel', amount: 3 });
+    expect(short([onions], [stock], [])).toEqual([]);
+  });
+});

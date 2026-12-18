@@ -4,6 +4,30 @@ import { parseIngredientLine, parseIngredientLines } from './parse-line.ts';
 
 describe('parseIngredientLine', () => {
   it.each([
+    ['2 Zweige Thymian', { amount: 2, unit: 'zweig', name: 'Thymian' }],
+    ['3 Stiele Basilikum', { amount: 3, unit: 'zweig', name: 'Basilikum' }],
+    ['2 Blätter Lorbeer', { amount: 2, unit: 'blatt', name: 'Lorbeer' }],
+    [
+      '2 Stangen Staudensellerie, in Scheiben',
+      { amount: 2, unit: 'stange', name: 'Staudensellerie', note: 'in Scheiben' },
+    ],
+    ['1 Knolle Knoblauch', { amount: 1, name: 'Knolle Knoblauch' }],
+    ['Saft von 1 Zitrone', { amount: 1, name: 'Zitrone', note: 'Saft' }],
+    ['Saft einer Limette', { amount: 1, name: 'Limette', note: 'Saft' }],
+    ['Abrieb von ½ Bio-Zitrone', { amount: 0.5, name: 'Bio-Zitrone', note: 'Abrieb' }],
+    ['Saft und Abrieb von 2 Orangen', { amount: 2, name: 'Orangen', note: 'Saft und Abrieb' }],
+    [
+      'Schale einer Zitrone, fein gerieben',
+      { amount: 1, name: 'Zitrone', note: 'Schale, fein gerieben' },
+    ],
+    ['Saft von Zitronen', { name: 'Saft von Zitronen' }],
+    ['Saftschinken', { name: 'Saftschinken' }],
+    ['1 Zitrone, Saft', { amount: 1, name: 'Zitrone', note: 'Saft' }],
+  ])('reads K10 line %s', (line, expected) => {
+    expect(parseIngredientLine(line)).toEqual(expected);
+  });
+
+  it.each([
     ['1.000 g Mehl', { amount: 1000, unit: 'g', name: 'Mehl' }],
     ['1.5 kg Kartoffeln', { amount: 1.5, unit: 'kg', name: 'Kartoffeln' }],
     ['200 g Mehl', { amount: 200, unit: 'g', name: 'Mehl' }],

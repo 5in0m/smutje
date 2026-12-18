@@ -7,12 +7,14 @@ export interface RemoteTask {
   notes?: string;
   completed: boolean;
   deleted: boolean;
+  updatedAt?: string; // RFC 3339, last change at Google
 }
 
 export interface TasksSyncLine {
   key: string;
   title: string;
   state: LineStatus | 'conflict';
+  openedAt: string; // since when the line is open (ADR-074)
 }
 
 export interface TasksSyncPlan {
@@ -41,11 +43,15 @@ export function parseTaskNote(
   return { listId: rest.slice(0, cut), key: rest.slice(cut + 1) };
 }
 
+const isStale = (task: RemoteTask, line: TasksSyncLine): boolean =>
+  task.updatedAt !== undefined && Date.parse(task.updatedAt) < Date.parse(line.openedAt);
+
 /**
  * Rules: a task of another list goes; a planned line without a task is inserted; a task checked
  * at Google for a planned line reports the key; a bought line completes its open task; an open task
  * whose line is gone or settled without buying goes; a deleted task changes nothing (and the line
- * gets no new one); a conflict touches nothing; tasks without a note of Smutje are never touched.
+ * gets no new one); a task changed before the line was opened belongs to an earlier life: open it goes,
+ * otherwise it is passed over; a conflict touches nothing; tasks without a note of Smutje are never touched.
  */
 export function planTasksSync(input: {
   listId: string | null;
@@ -63,6 +69,11 @@ export function planTasksSync(input: {
       continue;
     }
     const line = lineOf.get(note.key);
+    // A task from an earlier life of the line (before it was open again) never checks it (E19, ADR-074).
+    if (line !== undefined && isStale(task, line)) {
+      if (!task.completed && !task.deleted) plan.remove.push(task.taskId);
+      continue;
+    }
     // A second task for the same key (a raced run) is only cleaned up while open.
     const duplicate = seen.has(note.key);
     seen.add(note.key);

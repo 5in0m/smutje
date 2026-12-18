@@ -379,6 +379,7 @@ export const shoppingLineSchema = z.strictObject({
   recipeIds: z.array(idSchema).max(50),
   keep: z.literal(true).optional(), // V10: refills the minimum (ADR-053)
   addedAt: timestampSchema.optional(), // only lines added by hand (E6); lines from the plan count with the list's `createdAt`
+  openedAt: timestampSchema.optional(), // since when the line is open: new from the plan or open again (E18, ADR-074); missing = addedAt, then the list's createdAt
 });
 export const MAX_LINES = 500;
 export const shoppingListSchema = z.strictObject({
@@ -459,10 +460,21 @@ export const keepStockSchema = z
 export type WeekView = z.infer<typeof settingsSchema>['weekView'];
 export type KeepStock = z.infer<typeof keepStockSchema>;
 
-/** Count units that convert to grams over a food's measures (P38, ADR-057). */
-export const MEASURE_COUNT_UNITS = ['stueck', 'zehe', 'bund', 'scheibe'] as const;
+/** Count units that convert to grams over a food's measures (P38, ADR-057; zweig, blatt, stange K10, ADR-072). */
+export const MEASURE_COUNT_UNITS = [
+  'stueck',
+  'zehe',
+  'bund',
+  'scheibe',
+  'zweig',
+  'blatt',
+  'stange',
+] as const;
 export type MeasureCountUnit = (typeof MEASURE_COUNT_UNITS)[number];
+/** Units a food may be bought in on the list (K10, ADR-073). */
+export const BUY_UNITS = ['g', 'ml', ...MEASURE_COUNT_UNITS] as const;
 const grams = z.number().min(0.1).max(5000);
+const pieceName = z.string().trim().min(1).max(20);
 export const foodMeasuresSchema = z.strictObject({
   gPerMl: z.number().min(0.1).max(3).optional(), // 1 ml weighs … g
   gPerUnit: z
@@ -471,8 +483,14 @@ export const foodMeasuresSchema = z.strictObject({
       zehe: grams.optional(),
       bund: grams.optional(),
       scheibe: grams.optional(),
+      zweig: grams.optional(),
+      blatt: grams.optional(),
+      stange: grams.optional(),
     })
-    .optional(), // 1 Stück / Zehe / Bund / Scheibe weighs … g
+    .optional(), // 1 Stück / Zehe / … weighs … g
+  bare: z.enum(MEASURE_COUNT_UNITS).optional(), // a number without unit means this (K11); missing = stueck
+  buy: z.enum(BUY_UNITS).optional(), // the list sums in this unit where every need converts (K11)
+  piece: z.strictObject({ one: pieceName, many: pieceName }).optional(), // „Knolle“ / „Knollen“ for stueck
 });
 export type FoodMeasures = z.infer<typeof foodMeasuresSchema>;
 

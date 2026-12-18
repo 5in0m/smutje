@@ -1,6 +1,7 @@
 // „Gekocht“: what a cooked plan entry would take from the pantry, earliest best-before first, and what is missing; only a proposal the user confirms (ARCHITECTURE.md §7, ADR-011, ADR-045, ADR-057).
 import { measuresOf } from '../foods/measures.ts';
 import { normalizeName } from '../foods/normalize.ts';
+import { stockUnitOf, unitOf } from '../ingredients/unit-of.ts';
 import { convertFor } from './measure.ts';
 import { inFill, isCountOnly } from './package.ts';
 import { personFactor } from './scale.ts';
@@ -77,7 +78,7 @@ export function planConsumption(input: {
     const measures = measuresOf(food);
     const ofFood = input.pantry.filter((item) => item.foodId === foodId);
     const { amount: need, unit } = inFill(
-      { foodId, amount: ingredient.amount * factor, unit: ingredient.unit },
+      { foodId, amount: ingredient.amount * factor, unit: unitOf(ingredient, measures) },
       input.products,
     );
     const base = {
@@ -90,7 +91,8 @@ export function planConsumption(input: {
     const candidates = ofFood
       .filter(
         (item) =>
-          item.amount !== undefined && convertFor(1, unit, item.unit, measures) !== undefined,
+          item.amount !== undefined &&
+          convertFor(1, unit, stockUnitOf(item, measures), measures) !== undefined,
       )
       .sort(byExpiry);
     if (candidates.length === 0 && ofFood.some((item) => isCountOnly(item, products))) continue;
@@ -98,11 +100,12 @@ export function planConsumption(input: {
     for (const item of candidates) {
       if (rest <= 1e-9) break;
       const stock = left.get(item.id) ?? 0;
-      const wanted = convertFor(rest, unit, item.unit, measures);
+      const itemUnit = stockUnitOf(item, measures);
+      const wanted = convertFor(rest, unit, itemUnit, measures);
       if (stock <= 1e-9 || wanted === undefined) continue;
       const take = Math.min(stock, wanted);
       left.set(item.id, stock - take);
-      rest -= convertFor(take, item.unit, unit, measures) ?? take;
+      rest -= convertFor(take, itemUnit, unit, measures) ?? take;
       taken.push({ ...base, pantryItemId: item.id, take: round2(take) });
     }
     const shortBy = round2(rest);

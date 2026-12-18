@@ -2,6 +2,13 @@
 import { describe, expect, it } from 'vitest';
 import { PACK_UNITS, UNIT_CODES, convert, countUnitOf, toBase, unitFamily } from './units.ts';
 
+describe('K10 units', () => {
+  it('counts zweig as a count unit that does not convert alone', () => {
+    expect(unitFamily('zweig')).toBe('count');
+    expect(convert(1, 'zweig', 'bund')).toBeUndefined();
+  });
+});
+
 describe('convert', () => {
   it('converts within mass and volume', () => {
     expect(convert(1.5, 'kg', 'g')).toBe(1500);
@@ -29,12 +36,12 @@ describe('toBase', () => {
 });
 
 describe('unitFamily', () => {
-  it('sorts all 17 codes into 2 mass, 4 volume and 11 count units', () => {
-    expect(UNIT_CODES).toHaveLength(17);
+  it('sorts all 20 codes into 2 mass, 4 volume and 14 count units', () => {
+    expect(UNIT_CODES).toHaveLength(20);
     const families = UNIT_CODES.map(unitFamily);
     expect(families.filter((f) => f === 'mass')).toHaveLength(2);
     expect(families.filter((f) => f === 'volume')).toHaveLength(4);
-    expect(families.filter((f) => f === 'count')).toHaveLength(11);
+    expect(families.filter((f) => f === 'count')).toHaveLength(14);
   });
 });
 

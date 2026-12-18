@@ -4,11 +4,13 @@ import type {
   RemindersListResponse,
 } from '../domain/contract/reminders.ts';
 import { MAX_REMINDER_LINES } from '../domain/contract/reminders.ts';
+import { measuresOf } from '../domain/foods/measures.ts';
 import { lineState } from '../domain/model/shopping.ts';
 import { shoppingLineTitle } from '../domain/model/shopping-title.ts';
 import type { DocumentStore } from '../domain/ports.ts';
 import { checkLines } from './check-lines.ts';
 import type { CommandContext } from './context.ts';
+import { listFoods } from './foods.ts';
 import { getCurrentList, listEvents } from './shopping.ts';
 
 /** German on purpose: the shortcut has no interface of Smutje and shows the message as it is. */
@@ -29,10 +31,17 @@ export function remindersList(store: DocumentStore): RemindersListResponse {
   const current = getCurrentList(store);
   if (current === undefined) return { listId: null, lines: [] };
   const events = listEvents(store, current.list.id).map((entry) => entry.event);
+  const foods = new Map(listFoods(store).foods.map(({ food }) => [food.id, food]));
   const lines = current.list.lines
     .filter((line) => lineState(events.filter((e) => e.key === line.key)).status === 'planned')
     .slice(0, MAX_REMINDER_LINES)
-    .map((line) => ({ key: line.key, title: shoppingLineTitle(line) }));
+    .map((line) => ({
+      key: line.key,
+      title: shoppingLineTitle(
+        line,
+        measuresOf(line.foodId === undefined ? undefined : foods.get(line.foodId)).piece,
+      ),
+    }));
   return { listId: current.list.id, lines };
 }
 

@@ -3,6 +3,28 @@ import { describe, expect, it } from 'vitest';
 import { foodCatalog } from './catalog.de.ts';
 import { MEASURE_DEFAULTS, measuresOf } from './measures.ts';
 
+describe('measuresOf K11', () => {
+  it('gives garlic its bare unit, buying unit and piece name', () => {
+    expect(measuresOf({ id: 'knoblauch', aisle: 'gemuese' })).toMatchObject({
+      bare: 'zehe',
+      buy: 'stueck',
+      piece: { one: 'Knolle', many: 'Knollen' },
+    });
+  });
+});
+
+describe('measuresOf K10', () => {
+  it('knows sprigs of thyme and passes own bare through', () => {
+    expect(measuresOf({ id: 'thymian', aisle: 'kraeuter' }).gPerUnit).toEqual({
+      bund: 20,
+      zweig: 0.5,
+    });
+    expect(
+      measuresOf({ id: 'knoblauch', aisle: 'gemuese', measures: { bare: 'zweig' } }).bare,
+    ).toBe('zweig');
+  });
+});
+
 describe('measuresOf', () => {
   it('has no measures without a food', () => {
     expect(measuresOf(undefined)).toEqual({});
@@ -15,7 +37,12 @@ describe('measuresOf', () => {
   it('lets the own value win per unit', () => {
     expect(
       measuresOf({ id: 'knoblauch', aisle: 'gemuese', measures: { gPerUnit: { zehe: 5 } } }),
-    ).toEqual({ gPerUnit: { zehe: 5, stueck: 50 } });
+    ).toEqual({
+      gPerUnit: { zehe: 5, stueck: 50 },
+      bare: 'zehe',
+      buy: 'stueck',
+      piece: { one: 'Knolle', many: 'Knollen' },
+    });
   });
 
   it('weighs drinks 1 g per ml without an own value', () => {
@@ -36,10 +63,10 @@ describe('measuresOf', () => {
     for (const id of Object.keys(MEASURE_DEFAULTS)) expect(ids.has(id), id).toBe(true);
   });
 
-  it('has 140 to 170 entries, each with at least one value', () => {
+  it('has 140 to 185 entries, each with at least one value', () => {
     const entries = Object.entries(MEASURE_DEFAULTS);
     expect(entries.length).toBeGreaterThanOrEqual(140);
-    expect(entries.length).toBeLessThanOrEqual(170);
+    expect(entries.length).toBeLessThanOrEqual(185);
     for (const [id, measures] of entries) {
       const units = Object.keys(measures.gPerUnit ?? {}).length;
       expect(measures.gPerMl !== undefined || units > 0, id).toBe(true);

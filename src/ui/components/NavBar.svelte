@@ -1,4 +1,4 @@
-<!-- Main menu: Backschaft at the bottom with five entries, dark green in the Backschaft (step U10), Zentrale on the left with "Ich" at the lower end; only html[data-mode] decides, never the width; a tip on each entry (ADR-044, ADR-017, ADR-050, step U1). -->
+<!-- Main menu: Backschaft at the bottom with five entries, dark green in the Backschaft (step U10) or plain on choice (step U29), Zentrale on the left with "Ich" at the lower end; only html[data-mode] decides, never the width; a tip on each entry (ADR-044, ADR-017, ADR-050, step U1). -->
 <script lang="ts">
   import type { Component } from 'svelte';
   import { de } from '../i18n/de.ts';
@@ -84,6 +84,12 @@
     background: var(--nav-bg);
     color: var(--nav-text);
     box-shadow: var(--shadow-2);
+  }
+  /* Plain bar: a fine edge against the page, as before step U10 (step U29). */
+  :global(html[data-nav='plain']) nav {
+    box-shadow:
+      0 -1px 0 var(--surface-2),
+      var(--shadow-2);
   }
   ul {
     display: flex;

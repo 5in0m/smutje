@@ -46,3 +46,14 @@ describe('shoppingLineTitle', () => {
     expect(shoppingLineTitle({ ...base, name: 'Eier', packs: 3 })).toBe('3 × Eier');
   });
 });
+
+describe('shoppingLineTitle with the name of a piece (K11)', () => {
+  it('writes the piece instead of Stück', () => {
+    expect(
+      shoppingLineTitle(
+        { ...base, name: 'Knoblauch', amount: 1, unit: 'stueck' },
+        { one: 'Knolle', many: 'Knollen' },
+      ),
+    ).toBe('1 Knolle Knoblauch');
+  });
+});

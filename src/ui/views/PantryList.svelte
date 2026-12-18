@@ -356,7 +356,11 @@
                   {stockText(
                     item,
                     snapshot.products.find((entry) => entry.product.id === item.productId)?.product,
-                  ) ?? pantryAmount(item)}
+                  ) ??
+                    pantryAmount(
+                      item,
+                      measuresOf(foods.find((food) => food.id === item.foodId)).piece,
+                    )}
                 </span>
                 {#if keptFoods.has(item.foodId ?? '')}<span class="pill keep">{de.pantry.keep}</span
                   >{/if}

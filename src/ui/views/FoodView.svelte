@@ -7,6 +7,7 @@
     type Food,
     type MeasureCountUnit,
   } from '../../domain/model/schema.ts';
+  import type { UnitCode } from '../../domain/model/units.ts';
   import { monthsLabel } from '../food-list.ts';
   import { allergensOf } from '../../domain/foods/allergens.ts';
   import { measuresOf } from '../../domain/foods/measures.ts';
@@ -70,6 +71,34 @@
       if (value !== undefined) {
         rows.push(line(labelOf(unit), value, own?.gPerUnit?.[unit] !== undefined));
       }
+    }
+    const unitName = (unit: UnitCode): string => unitLabel(unit);
+    const mark = (shown: string, isOwn: boolean): string =>
+      isOwn ? shown : `${shown} ${de.foods.measures.default}`;
+    rows.push(
+      mark(
+        fill(de.foods.measures.bareView, { unit: unitName(counted.bare ?? 'stueck') }),
+        own?.bare !== undefined,
+      ),
+    );
+    if (counted.buy !== undefined) {
+      rows.push(
+        mark(
+          fill(de.foods.measures.buyView, { unit: unitName(counted.buy) }),
+          own?.buy !== undefined,
+        ),
+      );
+    }
+    if (counted.piece !== undefined) {
+      rows.push(
+        mark(
+          fill(de.foods.measures.pieceView, {
+            one: counted.piece.one,
+            many: counted.piece.many,
+          }),
+          own?.piece !== undefined,
+        ),
+      );
     }
     return rows;
   });

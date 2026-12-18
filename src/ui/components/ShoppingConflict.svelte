@@ -5,7 +5,7 @@
   import Check from '../icons/Check.svelte';
   import { onMount } from 'svelte';
   import type { DeviceEvent, ShoppingPerson } from '../../domain/contract/shopping.ts';
-  import type { ShoppingEvent } from '../../domain/model/schema.ts';
+  import type { Food, ShoppingEvent } from '../../domain/model/schema.ts';
   import { de } from '../i18n/de.ts';
   import { formatMoment } from '../offline/format-stand.ts';
   import { resolveEvent, type Clock, type LineView } from '../offline/shopping-local.ts';
@@ -15,6 +15,7 @@
     view,
     listId,
     people,
+    foods,
     offline,
     onResolve,
     onClose,
@@ -22,6 +23,7 @@
     view: LineView;
     listId: string;
     people: readonly ShoppingPerson[];
+    foods: readonly Food[];
     offline: boolean;
     /** Stores and sends the event; returns an error text, or empty when it went through. */
     onResolve: (event: DeviceEvent) => Promise<string>;
@@ -65,7 +67,9 @@
   }}
 >
   <h2 id="shopping-conflict-title">{view.line.name}</h2>
-  {#if lineAmountText(view.line)}<p class="amount">{lineAmountText(view.line)}</p>{/if}
+  {#if lineAmountText(view.line, foods)}<p class="amount">
+      {lineAmountText(view.line, foods)}
+    </p>{/if}
   <p class="lead">{de.shopping.conflict}</p>
   {#if offline}<p class="message" role="status">{de.shopping.needOnline}</p>{/if}
   <ul>

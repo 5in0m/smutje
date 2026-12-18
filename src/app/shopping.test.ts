@@ -1,4 +1,4 @@
-// Tests the shopping list use cases on an in-memory store: preview, create with open list, refresh, lines, products, events, undo, encryption (ADR-007, ADR-013, ADR-017).
+// Tests the shopping list use cases on an in-memory store: preview, create (matches an existing list), refresh, lines, products, events, undo, encryption (ADR-007, ADR-013, ADR-017).
 import { beforeEach, describe, expect, it } from 'vitest';
 import { shoppingSnapshotResponse, type DeviceEvent } from '../domain/contract/shopping.ts';
 import type { Food, LineStatus, RecipeDraft } from '../domain/model/schema.ts';
@@ -83,8 +83,8 @@ beforeEach(() => {
 });
 
 /** Creates the list of the week and gives its id. */
-function createWeek(replace?: boolean): string {
-  const result = createShoppingList(store, ctx, { ...WEEK, replace });
+function createWeek(): string {
+  const result = createShoppingList(store, ctx, WEEK);
   if (!result.ok) throw new Error(result.reason);
   return result.value.id;
 }
@@ -154,25 +154,23 @@ describe('createShoppingList', () => {
     expect(row.data).not.toContain('Spaghetti');
   });
 
-  it('refuses a second list while lines are open, replaces it with its events on request', () => {
+  it('a second create keeps the list, its id, own lines and the events of remaining keys; only the range changes', () => {
     const first = createWeek();
+    addShoppingLine(store, ctx, first, { version: 1, name: 'Kerzen' });
     send(event(1, first, 'salz|-', 'bought'));
-    expect(createShoppingList(store, ctx, WEEK)).toEqual({ ok: false, reason: 'open-list' });
-    const second = createWeek(true);
-    expect(getCurrentList(store)?.list.id).toBe(second);
-    expect(store.get('shopping-list', first)).toBeUndefined();
-    expect(store.get('shopping-event', ev(1))).toBeUndefined();
+    const range = { from: '2026-11-23', to: '2026-11-30' };
+    const result = createShoppingList(store, ctx, { ...range, replace: true });
+    expect(result).toMatchObject({ ok: true, value: { id: first, version: 3 } });
+    expect(getCurrentList(store)?.list).toMatchObject({ id: first, ...range });
+    expect(keys()).toContain('name|kerzen|-');
+    expect(store.get('shopping-list', first)).toBeDefined();
+    expect(listEvents(store, first)).toHaveLength(0); // bought line dropped with the new range
   });
 
-  it('needs no replace when every line is bought or discarded', () => {
-    const first = createWeek();
-    send(
-      event(1, first, 'zwiebel|stueck', 'bought'),
-      event(2, first, 'spaghetti|mass', 'not-bought'),
-      event(3, first, 'spaghetti|mass', 'discarded', 2),
-      event(4, first, 'salz|-', 'bought'),
-    );
-    expect(createShoppingList(store, ctx, WEEK).ok).toBe(true);
+  it('without a list makes one', () => {
+    createWeek();
+    expect(getCurrentList(store)?.version).toBe(1);
+    expect(store.list('shopping-list')).toHaveLength(1);
   });
 
   it('rejects a range that ends before it starts', () => {
@@ -211,6 +209,45 @@ describe('refreshShoppingList', () => {
     expect(result).toMatchObject({ ok: true, value: { version: 3 } });
     expect(keys()).toEqual(['spaghetti|mass', 'salz|-', 'name|frische hefe|-']);
     expect(listEvents(store, listId).map((e) => e.event.id)).toEqual([ev(1), ev(3)]);
+  });
+
+  it('changes the range: plan lines follow it, own open lines stay, bought lines the plan no longer needs go with their events', () => {
+    const listId = createWeek();
+    addShoppingLine(store, ctx, listId, { version: 1, name: 'Kerzen' });
+    send(event(1, listId, 'spaghetti|mass', 'bought'));
+    const result = refreshShoppingList(store, ctx, listId, currentVersion(), {
+      from: '2026-12-01',
+      to: '2026-12-07',
+    });
+    expect(result.ok).toBe(true);
+    expect(getCurrentList(store)?.list).toMatchObject({ from: '2026-12-01', to: '2026-12-07' });
+    expect(keys()).toEqual(['name|kerzen|-']);
+    expect(listEvents(store, listId)).toHaveLength(0);
+  });
+
+  it('a bought line the plan needs more of is open again, with the remainder and without its events', () => {
+    const listId = createWeek();
+    send(event(1, listId, 'spaghetti|mass', 'bought'));
+    createPlanEntry(store, ctx, { date: '2026-11-24', mealId: 'abend', recipeId, persons: 4 });
+    expect(refreshShoppingList(store, ctx, listId, currentVersion()).ok).toBe(true);
+    const spaghetti = getCurrentList(store)?.list.lines.find((l) => l.key === 'spaghetti|mass');
+    expect(spaghetti).toMatchObject({ amount: 400, openedAt: ctx.now }); // 1000 g needed, the 600 g bought sit in the pantry;
+    expect(listEvents(store, listId)).toHaveLength(0);
+  });
+
+  it('refuses a range that ends before it starts', () => {
+    const listId = createWeek();
+    expect(
+      refreshShoppingList(store, ctx, listId, 1, { from: '2026-11-29', to: '2026-11-23' }),
+    ).toMatchObject({ ok: false, reason: 'invalid', findings: [{ path: 'to', code: 'range' }] });
+  });
+
+  it('answers conflict for an old version also with a range', () => {
+    const listId = createWeek();
+    addShoppingLine(store, ctx, listId, { version: 1, name: 'Hefe' });
+    expect(
+      refreshShoppingList(store, ctx, listId, 1, { from: '2026-12-01', to: '2026-12-07' }),
+    ).toMatchObject({ ok: false, reason: 'conflict', actualVersion: 2 });
   });
 
   it('answers not-found for another list and conflict for an old version', () => {
@@ -608,11 +645,39 @@ describe('planChangeCount (E10)', () => {
     expect(removed.map((line) => line.key).sort()).toEqual(['spaghetti|mass', 'zwiebel|stueck']);
   });
 
+  it('counts a line that is open again', () => {
+    const listId = createWeek();
+    send(event(1, listId, 'spaghetti|mass', 'bought'));
+    expect(planChangeCount(store)).toBe(0);
+    createPlanEntry(store, ctx, { date: '2026-11-24', mealId: 'abend', recipeId, persons: 4 });
+    expect(planChangeCount(store)).toBe(2);
+    expect(previewShoppingList(store, WEEK).diff?.reopened.map((l) => l.key)).toEqual([
+      'spaghetti|mass',
+    ]);
+  });
+
   it('counts a dish that is added', () => {
     createWeek();
     createPlanEntry(store, ctx, { date: '2026-11-24', mealId: 'abend', recipeId, persons: 4 });
     expect(planChangeCount(store)).toBe(2);
     expect(previewShoppingList(store, WEEK).diff?.changed).toHaveLength(2);
+  });
+});
+
+describe('previewShoppingList with a new range', () => {
+  it('shows bought lines the plan no longer needs as removed and lines needed again as reopened', () => {
+    const listId = createWeek();
+    send(event(1, listId, 'spaghetti|mass', 'bought'), event(2, listId, 'salz|-', 'bought'));
+    const none = previewShoppingList(store, { from: '2026-12-01', to: '2026-12-07' }).diff;
+    expect(none?.removed.map((l) => l.key).sort()).toEqual([
+      'salz|-',
+      'spaghetti|mass',
+      'zwiebel|stueck',
+    ]);
+    const again = previewShoppingList(store, { from: '2026-11-23', to: '2026-11-30' }).diff;
+    // The bought spaghetti sit in the pantry now, so the plan needs no more of them.
+    expect(again?.reopened.map((l) => l.key)).toEqual(['salz|-']);
+    expect(again?.removed.map((l) => l.key)).toEqual(['spaghetti|mass']);
   });
 });
 

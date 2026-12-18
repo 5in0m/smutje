@@ -7,6 +7,7 @@ import {
   AISLES,
   birthdaySchema,
   occasionSchema,
+  foodMeasuresSchema,
   foodSchema,
   packSchema,
   planEntrySchema,
@@ -27,6 +28,27 @@ const [draft] = demoRecipes as [RecipeDraft, ...RecipeDraft[]];
 const id = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const codes = (input: unknown, schema: ZodType = recipeDraftSchema): string[] =>
   validate(schema, input).findings.map((f) => `${f.path}:${f.code}`);
+
+describe('foodMeasuresSchema K10', () => {
+  it('takes bare, buy and piece', () => {
+    expect(
+      foodMeasuresSchema.safeParse({
+        bare: 'zehe',
+        buy: 'stueck',
+        piece: { one: 'Knolle', many: 'Knollen' },
+      }).success,
+    ).toBe(true);
+  });
+
+  it.each([
+    [{ bare: 'g' }],
+    [{ buy: 'dose' }],
+    [{ piece: { one: '', many: 'x' } }],
+    [{ piece: { one: 'x'.repeat(21), many: 'x' } }],
+  ])('rejects %j', (value) => {
+    expect(foodMeasuresSchema.safeParse(value).success).toBe(false);
+  });
+});
 
 describe('recipe', () => {
   it('accepts every demo recipe', () => {

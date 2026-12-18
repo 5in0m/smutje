@@ -22,6 +22,7 @@ const taskSchema = z.object({
   notes: z.string().max(8192).optional(),
   status: z.string().max(20).optional(),
   deleted: z.boolean().optional(),
+  updated: z.string().max(40).optional(),
 });
 const tasksSchema = z.object({
   items: z.array(z.unknown()).max(1000).optional(),
@@ -99,6 +100,7 @@ export async function listTasks(
         ...(task.data.notes === undefined ? {} : { notes: task.data.notes }),
         completed: task.data.status === 'completed',
         deleted: task.data.deleted === true,
+        ...(task.data.updated === undefined ? {} : { updatedAt: task.data.updated }),
       });
     }
     pageToken = parsed.data.nextPageToken;

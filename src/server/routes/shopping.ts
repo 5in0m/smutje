@@ -1,4 +1,4 @@
-// The shopping list over HTTP: preview, create, refresh, add a line, set a product, remove an own line (E15), set the amount of an own line (E17), send status events; every route needs a session (ARCHITECTURE.md §5, ADR-007, ADR-013, ADR-017).
+// The shopping list over HTTP: preview, create, refresh (can change the range, E18), add a line, set a product, remove an own line (E15), set the amount of an own line (E17), send status events; every route needs a session (ARCHITECTURE.md §5, ADR-007, ADR-013, ADR-017).
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import type { CommandResult } from '../../app/command-result.ts';
@@ -32,14 +32,10 @@ const badRequest: ApiResponse = { status: 400, body: { error: 'bad-request' } };
 const unauthorized: ApiResponse = { status: 401, body: { error: 'unauthorized' } };
 const notFound: ApiResponse = { status: 404, body: { error: 'not-found' } };
 
-/** 200 (or `status`) with the value, or the error of the command; `open-list` is a 409 of its own. */
-function answer<T>(
-  result: CommandResult<T> | { ok: false; reason: 'open-list' },
-  status = 200,
-): ApiResponse {
+/** 200 (or `status`) with the value, or the error of the command. */
+function answer<T>(result: CommandResult<T>, status = 200): ApiResponse {
   if (result.ok) return { status, body: result.value };
   if (result.reason === 'not-found') return notFound;
-  if (result.reason === 'open-list') return { status: 409, body: { error: 'open-list' } };
   if (result.reason === 'conflict') {
     return { status: 409, body: { error: 'conflict', actualVersion: result.actualVersion } };
   }
@@ -94,7 +90,15 @@ export function shoppingRoutes(options: {
       method: 'POST',
       pattern: '/api/shopping/lists/:id/refresh',
       handler: command(refreshListRequest, (ctx, body, request) => {
-        const result = refreshShoppingList(store, ctx, id(request), body.version);
+        const result = refreshShoppingList(
+          store,
+          ctx,
+          id(request),
+          body.version,
+          body.from === undefined || body.to === undefined
+            ? undefined
+            : { from: body.from, to: body.to },
+        );
         if (result.ok) options.afterListChange?.();
         return answer(result);
       }),

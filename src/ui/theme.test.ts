@@ -42,3 +42,16 @@ it.each(['dark', 'forced'] as const)('theme.css holds every %s shape value', (na
 it('the forced block holds color-scheme: dark', () => {
   expect(blocks.forced).toContain('color-scheme: dark;');
 });
+
+it('the plain bar takes the colours of the page (step U29)', () => {
+  const plain = css.slice(css.indexOf(":root[data-nav='plain']"));
+  for (const line of [
+    '--nav-bg: var(--surface);',
+    '--nav-text: var(--muted);',
+    '--nav-text-active: var(--text);',
+    '--nav-pill: var(--surface-2);',
+    '--on-nav-pill: var(--primary);',
+  ]) {
+    expect(plain).toContain(line);
+  }
+});

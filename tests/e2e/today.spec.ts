@@ -126,7 +126,7 @@ test('„Läuft bald ab“, „Einkauf“ and „Auswertung“ are info fields w
 
 test('„Aufschreiben“ opens the shopping list with the focus in „Was fehlt?“', async ({ page }) => {
   await login(page);
-  // Never replace the list: other tests work on it at the same time. An open one is refused (409) and used.
+  // An existing list is matched to the range (201); 409 only when another test wrote at the same moment.
   const created = await page.request.post('/api/shopping/lists', {
     data: { from: await dayInBrowser(page, 0), to: await dayInBrowser(page, 6) },
   });
@@ -242,11 +242,12 @@ test('„Wird knapp“ puts the missing amount on the list, written down without
   context,
 }) => {
   test.skip(project() !== 'chrome', 'chrome only: one writer on the shared list');
-  const online = `Knappmilch ${project()}`;
-  const offline = `Knappsalz ${project()}`;
+  const run = `r${String.fromCharCode(97 + test.info().repeatEachIndex)}`; // a letter: food names ignore digits
+  const online = `Knappmilch ${project()} ${run}`;
+  const offline = `Knappsalz ${project()} ${run}`;
   await login(page);
-  // A tap on a list another test has just replaced is refused with 404 (see below); Chrome logs that refusal.
-  const errors = watchErrors(page, /\/api\/shopping\/lists\/[^/]+\/lines$/);
+  // Another test may have put this food on the shared list meanwhile as a minimum line (422 duplicate-line) or changed the list (409); Chrome logs that refusal (Falle P58).
+  const errors = watchErrors(page, /\/api\/shopping\/lists\/[^/]+\/lines$/, [409, 422]);
   await dropFoodsNamed(page, online, offline);
   await createShoppingList(page);
   const milk = await ownFood(page, online, { keep: { min: 2, unit: 'packung' } });
@@ -261,7 +262,7 @@ test('„Wird knapp“ puts the missing amount on the list, written down without
   const milkRow = field.locator(`li[data-food="${milk}"]`);
   await expect(milkRow).toContainText(online);
   await expect(milkRow).toContainText('noch 2 Packungen');
-  // Other tests replace the shared list at any time; a refused tap takes the new version, the next one works.
+  // Other tests match the shared list at any time; a refused tap takes the new version, then the row shows „Steht auf der Liste“ or the next tap works.
   await expect(async () => {
     const add = milkRow.getByRole('button', { name: de.today.keepAdd });
     if (await add.isVisible()) await add.click();
@@ -298,7 +299,7 @@ test('the list made from the plan fills up a minimum and says „Mindestvorrat�
   page,
 }) => {
   test.skip(project() !== 'chrome', 'chrome only: one writer on the shared list');
-  const name = `Knappbutter ${project()}`;
+  const name = `Knappbutter ${project()} r${String.fromCharCode(97 + test.info().repeatEachIndex)}`; // a letter: food names ignore digits
   await login(page);
   await dropFoodsNamed(page, name);
   const food = await ownFood(page, name, { keep: { min: 500, unit: 'g' } });

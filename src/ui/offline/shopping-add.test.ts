@@ -84,4 +84,19 @@ describe('putLineOnList', () => {
     const fetcher = answer(422, { error: 'invalid' });
     expect(await putLineOnList(input({ fetcher }))).toEqual({ kind: 'failed' });
   });
+
+  it('reports a conflict of the server as a refusal', async () => {
+    const fetcher = answer(409, { error: 'conflict', actualVersion: 4 });
+    expect(await putLineOnList(input({ fetcher }))).toEqual({ kind: 'failed' });
+  });
+
+  it('reports a line the server already has', async () => {
+    const fetcher = answer(422, {
+      error: 'invalid',
+      findings: [{ level: 'error', path: 'name', code: 'duplicate-line' }],
+    });
+    const base = input({ fetcher });
+    expect(await putLineOnList(base)).toEqual({ kind: 'elsewhere', key: 'milch|packung' });
+    expect(await base.store.listPending()).toEqual([]);
+  });
 });

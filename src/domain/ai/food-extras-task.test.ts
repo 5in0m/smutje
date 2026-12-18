@@ -12,6 +12,9 @@ const onion = {
   zehe: null,
   bund: null,
   scheibe: null,
+  zweig: null,
+  blatt: null,
+  stange: null,
   allergens: [],
 };
 
@@ -42,6 +45,12 @@ describe('toExtrasSuggestion', () => {
     expect(toExtrasSuggestion(onion)).toEqual({
       measures: { gPerUnit: { stueck: 80 } },
       allergens: [],
+    });
+  });
+
+  it('reads a sprig weight', () => {
+    expect(toExtrasSuggestion({ ...onion, stueck: null, zweig: 0.5 }).measures).toEqual({
+      gPerUnit: { zweig: 0.5 },
     });
   });
 

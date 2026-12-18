@@ -1,4 +1,5 @@
 // Merging equal pantry entries of one location: which entries belong together and what the merged entry is (K9, ADR-011).
+import { stockUnitOf } from '../ingredients/unit-of.ts';
 import { convertFor } from './measure.ts';
 import type { FoodMeasures, PantryItem } from './schema.ts';
 
@@ -31,7 +32,12 @@ export function mergeItems(
   let bestBefore: string | undefined;
   for (const item of sorted) {
     if (item.amount === undefined) return undefined;
-    const converted = convertFor(item.amount, item.unit, first.unit, measures);
+    const converted = convertFor(
+      item.amount,
+      stockUnitOf(item, measures),
+      stockUnitOf(first, measures),
+      measures,
+    );
     if (converted === undefined) return undefined;
     sum += converted;
     if (

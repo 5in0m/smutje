@@ -1,4 +1,4 @@
-<!-- Page "Haushalt": persons, scaling, week start, "läuft bald ab", meals with times (M1), weights of the suggestions (M3), storage places, the switch for Open Food Facts, the federal state and the kinds of occasions (T3); only with connection, only admin changes (ADR-008, ADR-017, ADR-018, ADR-027, ADR-032); admin also empties the pantry after a long press and a question (G3). -->
+<!-- Page "Haushalt": persons, scaling, week start, "läuft bald ab", meals with times (M1), weights of the suggestions (M3), storage places, the switch for Open Food Facts, the federal state and the kinds of occasions (T3); only with connection, only admin changes (ADR-008, ADR-017, ADR-018, ADR-027, ADR-032); admin also empties the pantry after a long press and a question (G3); every account discards the unsent changes of the shopping list on this device, also without network (X14). -->
 <script lang="ts">
   import { tip } from '../tip.ts';
   import Check from '../icons/Check.svelte';
@@ -7,6 +7,8 @@
   import Trash from '../icons/Trash.svelte';
   import Close from '../icons/Close.svelte';
   import HoldButton from '../components/HoldButton.svelte';
+  import DiscardPending from '../components/DiscardPending.svelte';
+  import type { LocalStore } from '../local/store.ts';
   import { untrack } from 'svelte';
   import type { MeResponse } from '../../domain/contract/auth.ts';
   import { pantryResetResponse, type PantryResetMode } from '../../domain/contract/pantry.ts';
@@ -46,9 +48,16 @@
   let {
     me,
     device,
+    store,
     offline,
     notify,
-  }: { me: MeResponse; device: DeviceState; offline: boolean; notify: Notify } = $props();
+  }: {
+    me: MeResponse;
+    device: DeviceState;
+    store: LocalStore;
+    offline: boolean;
+    notify: Notify;
+  } = $props();
 
   const isAdmin = $derived(me.account.role === 'admin');
   const weekdays = weekdayNames();
@@ -448,6 +457,8 @@
       </section>
     {/if}
   {/if}
+
+  <DiscardPending {device} {store} />
 
   <dialog bind:this={resetDialog} aria-labelledby="reset-question">
     <p id="reset-question">{resetMode === 'used' ? de.reset.confirmUsed : de.reset.confirmAll}</p>

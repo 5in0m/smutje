@@ -130,6 +130,15 @@
   color-scheme: dark;
 }
 
+/* Bar of the Backschaft, plain: the colours of the page in both modes, as before step U10 (step U29). */
+:root[data-nav='plain'] {
+  --nav-bg: var(--surface);
+  --nav-text: var(--muted);
+  --nav-text-active: var(--text);
+  --nav-pill: var(--surface-2);
+  --on-nav-pill: var(--primary);
+}
+
 *,
 *::before,
 *::after {

@@ -28,6 +28,17 @@ const UNIT_WORDS: Readonly<Record<string, UnitCode>> = {
   bund: 'bund',
   zehe: 'zehe',
   zehen: 'zehe',
+  zweig: 'zweig',
+  zweige: 'zweig',
+  stiel: 'zweig',
+  stiele: 'zweig',
+  stängel: 'zweig',
+  staengel: 'zweig',
+  blatt: 'blatt',
+  blätter: 'blatt',
+  blaetter: 'blatt',
+  stange: 'stange',
+  stangen: 'stange',
   scheibe: 'scheibe',
   scheiben: 'scheibe',
   dose: 'dose',
@@ -137,10 +148,32 @@ function readNameAndNote(rest: string): { name: string; note?: string } {
   return note === '' ? { name: clip(name, 200) } : { name: clip(name, 200), note: clip(note, 200) };
 }
 
+const PART_OF =
+  /^((?:saft|abrieb|schale|zesten?)(?:\s+und\s+(?:saft|abrieb|schale|zesten?))?)\s+(?:(?:von|aus)\s+)?(?:(einer|eines|einem)\s+)?/iu;
+
+/** „Saft von 1 Zitrone“, „Abrieb einer Orange“: the fruit with the part as note (K10, ADR-072); else undefined. */
+function readPartOf(text: string): Ingredient | undefined {
+  const head = PART_OF.exec(text);
+  if (head?.[1] === undefined) return undefined;
+  const rest = text.slice(head[0].length);
+  const amounts = head[2] === undefined ? readAmounts(rest) : { amount: 1, rest };
+  if (amounts === undefined || amounts.amount <= 0 || amounts.amount > 100000) return undefined;
+  const { name, note } = readNameAndNote(amounts.rest);
+  if (name === '') return undefined;
+  const part = head[1].trim();
+  return {
+    amount: amounts.amount,
+    name,
+    note: clip(note === undefined ? part : `${part}, ${note}`, 200),
+  };
+}
+
 export function parseIngredientLine(line: string): Ingredient | undefined {
   const text = line.trim();
   if (text === '') return undefined;
   const whole: Ingredient = { name: clip(text, 200) };
+  const partOf = readPartOf(text);
+  if (partOf !== undefined) return partOf;
   const amounts = readAmounts(text);
   if (amounts === undefined || amounts.amount <= 0 || amounts.amount > 100000) return whole;
   const { unit, rest } = readUnit(amounts.rest);

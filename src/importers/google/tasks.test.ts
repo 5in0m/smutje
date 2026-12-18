@@ -73,7 +73,13 @@ describe('Google Tasks adapter', () => {
     expect(result).toEqual({
       ok: true,
       value: [
-        { taskId: 't1', notes: 'smutje:zettel-1:zeile-a', completed: false, deleted: false },
+        {
+          taskId: 't1',
+          notes: 'smutje:zettel-1:zeile-a',
+          completed: false,
+          deleted: false,
+          updatedAt: '2026-12-17T11:00:00.000Z',
+        },
         { taskId: 't2', completed: false, deleted: false },
         { taskId: 't3', notes: 'smutje:zettel-1:zeile-b', completed: true, deleted: false },
         { taskId: 't4', notes: 'smutje:zettel-1:zeile-c', completed: false, deleted: true },

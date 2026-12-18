@@ -39,7 +39,7 @@
     menu: Snippet;
   } = $props();
 
-  const amount = $derived(lineAmountText(view.line));
+  const amount = $derived(lineAmountText(view.line, foods));
   const price = $derived(linePriceText(view.line, products, currency));
   const bought = $derived(view.status === 'bought');
   const done = $derived(bought || view.status === 'discarded');

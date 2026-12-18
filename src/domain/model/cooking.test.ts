@@ -373,3 +373,48 @@ describe('planConsumption with basic spices (M9, ADR-058)', () => {
     ]);
   });
 });
+
+describe('planConsumption: the unit as counted (K12, ADR-073)', () => {
+  const garlic: Food = {
+    id: 'knoblauch',
+    name: 'Knoblauch',
+    synonyms: [],
+    aisle: 'gemuese',
+    season: [],
+    available: [1],
+    diet: 'vegan',
+  };
+  const garlicRecipe = (ingredient: Recipe['ingredients'][number]): Recipe => ({
+    ...recipe,
+    ingredients: [ingredient],
+  });
+  const run = (r: Recipe, pantry: PantryItem[]) =>
+    planConsumption({
+      entry: { ...entry, persons: 1 },
+      recipe: r,
+      pantry,
+      foods: [garlic],
+      products: [],
+      settings: defaultSettings,
+    }).lines;
+  const stock = (extra: Partial<PantryItem>): PantryItem =>
+    item(30, { name: 'Knoblauch', foodId: 'knoblauch', ...extra });
+
+  it('takes 3 Knoblauchzehen from 1 stueck: 0.24 of it, nothing short', () => {
+    const lines = run(garlicRecipe({ amount: 3, name: 'Knoblauchzehen', foodId: 'knoblauch' }), [
+      stock({ amount: 1, unit: 'stueck' }),
+    ]);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ pantryItemId: id(30), take: 0.24 });
+    expect(lines[0]?.shortBy).toBeUndefined();
+  });
+
+  it('takes 2 zehe from 5 garlic without a unit, which count as zehe', () => {
+    const lines = run(
+      garlicRecipe({ amount: 2, unit: 'zehe', name: 'Knoblauch', foodId: 'knoblauch' }),
+      [stock({ amount: 5 })],
+    );
+    expect(lines[0]).toMatchObject({ pantryItemId: id(30), take: 2 });
+    expect(lines[0]?.shortBy).toBeUndefined();
+  });
+});

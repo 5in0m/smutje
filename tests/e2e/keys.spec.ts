@@ -193,7 +193,7 @@ test('a key for Reminders shows both addresses, fetches the list and reports a l
   );
   await expect(page.getByText(de.keys.remindersHint)).toBeVisible();
 
-  // Never replace the list: other tests work on it at the same time. An open one is refused (409) and used.
+  // An existing list is matched to the range (201); 409 only when another test wrote at the same moment.
   const created = await page.request.post('/api/shopping/lists', {
     data: { from: await dayInBrowser(page, 0), to: await dayInBrowser(page, 6) },
   });

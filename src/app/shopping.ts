@@ -10,13 +10,8 @@ import {
   type ShoppingLine,
   type ShoppingList,
 } from '../domain/model/schema.ts';
-import {
-  buildShoppingList,
-  diffShoppingLists,
-  lineState,
-  sortLines,
-  type ListDiff,
-} from '../domain/model/shopping.ts';
+import { buildShoppingList, lineState, type ListDiff } from '../domain/model/shopping.ts';
+import { reconcileLines } from '../domain/model/shopping-reconcile.ts';
 import type { AccountStore, DocumentStore, WriteOp } from '../domain/ports.ts';
 import { conflictOf, type CommandResult } from './command-result.ts';
 import type { CommandContext } from './context.ts';
@@ -98,12 +93,7 @@ function computeLines(store: DocumentStore, from: string, to: string): ShoppingL
   });
 }
 
-/** Lines „Mit Plan abgleichen“ keeps although the plan no longer needs them: own, bought, in conflict (E10). */
-function keptOnRefresh(line: ShoppingLine, state: string | undefined): boolean {
-  return line.manual || state === 'bought' || state === 'conflict';
-}
-
-/** Writes nothing; the difference is against the current list, if there is one. Kept lines do not count as removed. */
+/** Writes nothing; the difference is what `reconcileLines` would do to the current list, if there is one. */
 export function previewShoppingList(
   store: DocumentStore,
   input: { from: string; to: string },
@@ -112,14 +102,15 @@ export function previewShoppingList(
   const current = getCurrentList(store);
   if (current === undefined) return { lines };
   const status = statusByKey(listEvents(store, current.list.id).map((entry) => entry.event));
-  const diff = diffShoppingLists(current.list.lines, lines);
-  return {
-    lines,
-    diff: {
-      ...diff,
-      removed: diff.removed.filter((line) => !keptOnRefresh(line, status.get(line.key))),
-    },
-  };
+  // `now` only stamps `openedAt`, which the preview does not show.
+  const { diff } = reconcileLines({
+    current: current.list.lines,
+    status,
+    fresh: lines,
+    rangeChanged: input.from !== current.list.from || input.to !== current.list.to,
+    now: current.list.createdAt,
+  });
+  return { lines, diff };
 }
 
 /** How many lines „Mit Plan abgleichen“ would add, change or remove; 0 without a current list (E10). */
@@ -127,7 +118,9 @@ export function planChangeCount(store: DocumentStore): number {
   const current = getCurrentList(store);
   if (current === undefined) return 0;
   const { diff } = previewShoppingList(store, { from: current.list.from, to: current.list.to });
-  return diff === undefined ? 0 : diff.added.length + diff.changed.length + diff.removed.length;
+  return diff === undefined
+    ? 0
+    : diff.added.length + diff.reopened.length + diff.changed.length + diff.removed.length;
 }
 
 /** Status of each line of a list from its events. */
@@ -151,12 +144,11 @@ export const deleteEvent = (entry: { event: ShoppingEvent; version: number }): W
   expectedVersion: entry.version,
 });
 
-export type CreateListResult =
-  CommandResult<{ id: string; version: number; tx: number }> | { ok: false; reason: 'open-list' };
+export type CreateListResult = CommandResult<{ id: string; version: number; tx: number }>;
 
 /**
- * Only one list at a time: an old list with lines still planned, not bought or in conflict needs
- * `replace`; the old list and its events go in the same command.
+ * Without a list makes one; with one only matches it to the range (`replace` is ignored, ADR-074);
+ * never deletes a list or its events.
  */
 export function createShoppingList(
   store: DocumentStore,
@@ -164,28 +156,16 @@ export function createShoppingList(
   input: { from: string; to: string; replace?: boolean | undefined },
 ): CreateListResult {
   if (input.from > input.to) return invalid('to', 'range');
-  const lines = computeLines(store, input.from, input.to);
-  if (lines.length > MAX_LINES) return invalid('lines', 'too-many-lines');
-  const ops: WriteOp[] = [];
   const current = getCurrentList(store);
   if (current !== undefined) {
-    const events = listEvents(store, current.list.id);
-    const status = statusByKey(events.map((entry) => entry.event));
-    const open = current.list.lines.some((line) => {
-      const state = status.get(line.key) ?? 'planned';
-      return state === 'planned' || state === 'not-bought' || state === 'conflict';
+    const result = refreshShoppingList(store, ctx, current.list.id, current.version, {
+      from: input.from,
+      to: input.to,
     });
-    if (open && input.replace !== true) return { ok: false, reason: 'open-list' };
-    ops.push(
-      {
-        type: 'delete',
-        kind: 'shopping-list',
-        id: current.list.id,
-        expectedVersion: current.version,
-      },
-      ...events.map(deleteEvent),
-    );
+    return result.ok ? { ok: true, value: { id: current.list.id, ...result.value } } : result;
   }
+  const lines = computeLines(store, input.from, input.to);
+  if (lines.length > MAX_LINES) return invalid('lines', 'too-many-lines');
   const list: ShoppingList = {
     id: ctx.newId(),
     createdAt: ctx.now,
@@ -194,7 +174,6 @@ export function createShoppingList(
     lines,
   };
   const result = store.write({ command: 'shopping.create-list', by: ctx.by, at: ctx.now }, [
-    ...ops,
     putList(list, null),
   ]);
   if (!result.ok) return conflictOf(result);
@@ -224,30 +203,40 @@ export function writeList(
   return { ok: true, value: { version: result.documents[0]?.version ?? 0, tx: result.tx } };
 }
 
-/**
- * Computes the lines again. A key that still occurs keeps its events; manual lines and lines bought
- * or in conflict stay; other lines no longer needed go with their events.
- */
+/** Matches the list with the plan of its range or of a new one (`reconcileLines`, ADR-074); never deletes the list. */
 export function refreshShoppingList(
   store: DocumentStore,
   ctx: CommandContext,
   id: string,
   version: number,
+  range?: { from: string; to: string },
 ): CommandResult<{ version: number; tx: number }> {
   const current = currentById(store, id);
   if (current === undefined) return { ok: false, reason: 'not-found' };
   const { list } = current;
-  const fresh = computeLines(store, list.from, list.to);
-  const keys = new Set(fresh.map((line) => line.key));
+  const from = range?.from ?? list.from;
+  const to = range?.to ?? list.to;
+  if (from > to) return invalid('to', 'range');
   const events = listEvents(store, list.id);
-  const status = statusByKey(events.map((entry) => entry.event));
-  const kept = list.lines.filter((line) => {
-    if (keys.has(line.key)) return false;
-    return keptOnRefresh(line, status.get(line.key));
+  const r = reconcileLines({
+    current: list.lines,
+    status: statusByKey(events.map((entry) => entry.event)),
+    fresh: computeLines(store, from, to),
+    rangeChanged: from !== list.from || to !== list.to,
+    now: ctx.now,
   });
-  const lines = sortLines([...fresh, ...kept]);
-  if (lines.length > MAX_LINES) return invalid('lines', 'too-many-lines');
-  const live = new Set(lines.map((line) => line.key));
-  const dropped = events.filter((entry) => !live.has(entry.event.key)).map(deleteEvent);
-  return writeList(store, ctx, 'shopping.refresh-list', { ...list, lines }, version, dropped);
+  if (r.lines.length > MAX_LINES) return invalid('lines', 'too-many-lines');
+  const reset = new Set(r.resetKeys);
+  const live = new Set(r.lines.map((line) => line.key));
+  const dropped = events
+    .filter((entry) => reset.has(entry.event.key) || !live.has(entry.event.key))
+    .map(deleteEvent);
+  return writeList(
+    store,
+    ctx,
+    'shopping.refresh-list',
+    { ...list, from, to, lines: r.lines },
+    version,
+    dropped,
+  );
 }

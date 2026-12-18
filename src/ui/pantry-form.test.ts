@@ -231,3 +231,17 @@ describe('quick dates of „Haltbar bis“ (A12)', () => {
     if (month !== undefined) expect(quickDate('2027-01-31', month)).toBe('2027-02-28');
   });
 });
+
+describe('pantryAmount with the name of the piece (K12)', () => {
+  it('reads 2 stueck as 2 Knollen', () => {
+    expect(
+      pantryAmount(item('Knoblauch', { amount: 2, unit: 'stueck' }), {
+        one: 'Knolle',
+        many: 'Knollen',
+      }),
+    ).toBe('2 Knollen');
+    expect(pantryAmount(item('Knoblauch', { amount: 2 }), { one: 'Knolle', many: 'Knollen' })).toBe(
+      '2',
+    );
+  });
+});

@@ -1,5 +1,6 @@
 // Pure rules for „Verbraucht“ and „Weggeworfen“ at a pantry item, and for the leftover „Gekocht“ keeps (V9, ADR-011).
 import type { Finding } from './result.ts';
+import { stockUnitOf } from '../ingredients/unit-of.ts';
 import { convertFor } from './measure.ts';
 import { stockView, type StockView } from './package.ts';
 import type { FoodMeasures, PantryItem, Product, Recipe, Settings } from './schema.ts';
@@ -74,7 +75,7 @@ export function consumeAmount(
     };
   }
   if (!(choice.amount > 0)) return fail('amount');
-  const left = convertFor(choice.amount, choice.unit, item.unit, measures);
+  const left = convertFor(choice.amount, choice.unit, stockUnitOf(item, measures), measures);
   if (left === undefined) return fail('unit-family');
   if (left > whole.amount) return fail('too-much');
   const rounded = round2(left);

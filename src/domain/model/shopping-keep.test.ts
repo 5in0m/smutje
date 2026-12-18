@@ -1,7 +1,7 @@
 // Tests that the shopping list refills the minimum stock: closed packs, opened rest for recipes, salt without minimum (V10, ADR-053).
 import { describe, expect, it } from 'vitest';
 import type { Food, KeepStock, PantryItem, PlanEntry, Product, Recipe } from './schema.ts';
-import { keepTarget } from './shopping-keep.ts';
+import { calcFamily, keepTarget } from './shopping-keep.ts';
 import { defaultSettings } from './settings.ts';
 import { buildShoppingList } from './shopping.ts';
 
@@ -175,5 +175,44 @@ describe('minimum stock over measures (K8)', () => {
     const plain = food('unbekannt', 'Unbekannt', { min: 1, unit: 'l' });
     const rest = [stock({ foodId: 'unbekannt', amount: 500, unit: 'g' })];
     expect(keepTarget(plain, rest, [])?.closed).toBe(0);
+  });
+});
+
+describe('calcFamily: the unit it is bought in (K11, ADR-073)', () => {
+  const garlic = food('knoblauch', 'Knoblauch');
+  const pantry: PantryItem[] = [
+    {
+      id: id(50),
+      name: 'Knoblauch',
+      locationId: 'vorratsschrank',
+      foodId: 'knoblauch',
+      amount: 100,
+      unit: 'g',
+    },
+  ];
+  const fill: Product = {
+    id: id(51),
+    name: 'Knoblauch Netz',
+    foodId: 'knoblauch',
+    eans: [],
+    pack: { amount: 3, unit: 'stueck' },
+    prices: [],
+  };
+
+  it('takes the buying unit before the first pantry item', () => {
+    expect(calcFamily('knoblauch', ['zehe'], { food: garlic, pantry, products: [] })).toBe(
+      'stueck',
+    );
+  });
+
+  it('lets the fill of a product win over the buying unit', () => {
+    const milled = { ...fill, pack: { amount: 200, unit: 'g' as const } };
+    expect(calcFamily('knoblauch', ['zehe'], { food: garlic, pantry, products: [milled] })).toBe(
+      'mass',
+    );
+  });
+
+  it('falls back when a need does not convert', () => {
+    expect(calcFamily('knoblauch', ['el'], { food: garlic, pantry, products: [] })).toBe('mass');
   });
 });
