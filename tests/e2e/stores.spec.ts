@@ -1,6 +1,6 @@
-// Stores in every browser: create one with its own aisle order and a food bought there, open it again, delete it (ARCHITECTURE.md §8, ADR-014).
+// Stores in every browser: create one with its own aisle order and a food and a product bought there, open it again, delete it; „Kaufe ich bei“ in the product editor (ARCHITECTURE.md §8, ADR-014, ADR-076).
 // Every test creates its own store with the project name; sorting the list by a store is tested in shopping.spec.ts (one list per household).
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { de } from '../../src/ui/i18n/de.ts';
 import {
   confirmDelete,
@@ -8,16 +8,28 @@ import {
   discardChanges,
   leaveDialog,
   login,
+  syncPantry,
   syncRecipes,
   watchErrors,
 } from './helpers.ts';
 
 const project = () => test.info().project.name;
 
+async function createProduct(page: Page, name: string): Promise<string> {
+  const response = await page.request.post('/api/products', {
+    data: { product: { name, eans: [], pack: { amount: 500, unit: 'g' } } },
+  });
+  expect(response.status()).toBe(201);
+  return ((await response.json()) as { id: string }).id;
+}
+
 test('create a store with its aisle order and a food, change it, delete it', async ({ page }) => {
   const name = `Markt-${project()}`;
+  const productName = `Qzx-${project()}`;
   await login(page);
   const errors = watchErrors(page);
+  const productId = await createProduct(page, productName);
+  await syncPantry(page);
   await syncRecipes(page);
 
   await page.goto('/laeden');
@@ -30,21 +42,28 @@ test('create a store with its aisle order and a food, change it, delete it', asy
   await expect(aisles.first()).toContainText(de.aisles.gemuese);
   await page.getByRole('searchbox', { name: de.stores.field.foods }).fill('Apfel');
   await page.getByRole('checkbox', { name: 'Apfel', exact: true }).check();
+  // The same search finds products, in their own group with name and fill.
+  await page.getByRole('searchbox', { name: de.stores.field.foods }).fill(productName);
+  await expect(page.getByRole('heading', { name: de.stores.group.products })).toBeVisible();
+  await page.getByRole('checkbox', { name: `${productName}, 500 g`, exact: true }).check();
   await page.getByRole('button', { name: de.stores.save }).click();
 
   await expect(page.getByRole('status').filter({ hasText: de.undo.saved })).toBeVisible();
   const row = page.getByRole('link', { name: new RegExp(name) });
-  await expect(row).toContainText(`${de.stores.field.foods}: 1`);
+  await expect(row).toContainText(`${de.stores.field.foods}: 2`);
 
   await row.click();
   await expect(page.getByLabel(de.stores.field.name)).toHaveValue(name);
   await expect(aisles.first()).toContainText(de.aisles.gemuese);
   await expect(page.getByRole('checkbox', { name: 'Apfel', exact: true })).toBeChecked();
+  await expect(
+    page.getByRole('checkbox', { name: `${productName}, 500 g`, exact: true }),
+  ).toBeChecked();
   // Unticked, the food leaves the list of chosen ones at once.
   await page.getByRole('checkbox', { name: 'Apfel', exact: true }).click();
   await expect(page.getByRole('checkbox', { name: 'Apfel', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: de.stores.save }).click();
-  await expect(row).toContainText(`${de.stores.field.foods}: 0`);
+  await expect(row).toContainText(`${de.stores.field.foods}: 1`);
 
   await row.click();
   await page.getByRole('button', { name: de.stores.delete }).click();
@@ -55,6 +74,55 @@ test('create a store with its aisle order and a food, change it, delete it', asy
   await expect(page.getByRole('status').filter({ hasText: de.stores.deleted })).toBeVisible();
   await expect(page.getByRole('heading', { name: de.stores.title, level: 2 })).toBeVisible();
   await expect(row).toHaveCount(0);
+  expect((await page.request.delete(`/api/products/${productId}?version=1`)).status()).toBe(200);
+  expect(errors).toEqual([]);
+});
+
+test('the product editor ticks the stores that carry the product (L4)', async ({ page }) => {
+  const storeName = `Laden-${project()}`;
+  const productName = `Qzy-${project()}`;
+  await login(page);
+  const errors = watchErrors(page);
+  const productId = await createProduct(page, productName);
+  const created = await page.request.post('/api/stores', {
+    data: { store: { name: storeName, foodIds: [] } },
+  });
+  expect(created.status()).toBe(201);
+  const storeId = ((await created.json()) as { id: string }).id;
+  await syncPantry(page);
+
+  await page.goto(`/produkte/${productId}/bearbeiten`);
+  const tick = page.getByRole('checkbox', { name: storeName, exact: true });
+  await expect(tick).not.toBeChecked();
+  await tick.check();
+  await page.getByRole('button', { name: de.pantry.save }).click();
+  // The editor leaves only after the stores took the tick.
+  await expect(page).toHaveURL(new RegExp(`/produkte/${productId}$`));
+
+  // The store now lists the product under „Produkte“, ticked.
+  await page.goto(`/laeden/${storeId}/bearbeiten`);
+  await expect(page.getByRole('heading', { name: de.stores.group.products })).toBeVisible();
+  await expect(
+    page.getByRole('checkbox', { name: `${productName}, 500 g`, exact: true }),
+  ).toBeChecked();
+
+  // A changed tick asks before leaving.
+  await page.goto(`/produkte/${productId}/bearbeiten`);
+  await expect(tick).toBeChecked();
+  await tick.uncheck();
+  await page.getByRole('link', { name: de.editor.cancel, exact: true }).click();
+  await expect(leaveDialog(page)).toBeVisible();
+  await discardChanges(page);
+
+  // The ticks changed the store, so its version is no longer 1.
+  const list = (await (await page.request.get('/api/stores')).json()) as {
+    stores: { store: { id: string }; version: number }[];
+  };
+  const version = list.stores.find((entry) => entry.store.id === storeId)?.version ?? 0;
+  expect(
+    (await page.request.delete(`/api/stores/${storeId}?version=${String(version)}`)).status(),
+  ).toBe(200);
+  expect((await page.request.delete(`/api/products/${productId}?version=1`)).status()).toBe(200);
   expect(errors).toEqual([]);
 });
 

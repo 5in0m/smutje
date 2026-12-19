@@ -420,6 +420,15 @@ describe('store', () => {
     ]);
   });
 
+  it('takes products (L3): none, some; refuses one named twice and a non-UUID', () => {
+    expect(validate(storeSchema, shop).ok).toBe(true);
+    expect(validate(storeSchema, { ...shop, productIds: [id(5), id(6)] }).ok).toBe(true);
+    expect(codes({ ...shop, productIds: [id(5), id(5)] }, storeSchema)).toEqual([
+      'productIds:duplicate-product',
+    ]);
+    expect(validate(storeSchema, { ...shop, productIds: ['spaghetti'] }).ok).toBe(false);
+  });
+
   it('refuses an unknown aisle and an empty name', () => {
     expect(validate(storeSchema, { ...shop, aisleOrder: ['milchprodukte'] }).ok).toBe(false);
     expect(validate(storeSchema, { ...shop, name: ' ' }).ok).toBe(false);

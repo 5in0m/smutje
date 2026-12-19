@@ -10,6 +10,11 @@
   import Sync from '../icons/Sync.svelte';
   import Plus from '../icons/Plus.svelte';
   import { untrack } from 'svelte';
+  import { storeListResponse } from '../../domain/contract/stores.ts';
+  import BuyHereStores from '../components/BuyHereStores.svelte';
+  import { carriedBy, saveBuyHere } from '../buy-here.ts';
+  import type { SyncArea } from '../../domain/offline/news.ts';
+  import type { PullResult } from '../offline/sync.ts';
   import {
     createFoodResponse,
     deleteFoodResponse,
@@ -20,7 +25,7 @@
   import { conflictResponse, invalidResponse } from '../../domain/contract/recipes.ts';
   import { HOUSEHOLD_AISLES, householdDefaults } from '../../domain/foods/household.ts';
   import type { UnitCode } from '../../domain/model/units.ts';
-  import type { Food } from '../../domain/model/schema.ts';
+  import type { Food, Store } from '../../domain/model/schema.ts';
   import { getJson, sendJson } from '../api/client.ts';
   import KeepFields from '../components/KeepFields.svelte';
   import {
@@ -47,6 +52,7 @@
     device,
     store,
     offline,
+    onPull,
   }: {
     /** `undefined`: a new own article. */
     id: string | undefined;
@@ -55,6 +61,7 @@
     device: DeviceState;
     store: LocalStore;
     offline: boolean;
+    onPull: (area: SyncArea) => Promise<PullResult>;
   } = $props();
 
   /** The article as stored; `version` 0 when it comes from the device. */
@@ -75,6 +82,10 @@
   let locations = $state<{ id: string; name: string }[]>([]);
   let units = $state<readonly UnitCode[]>([]);
   let errors = $state<Partial<Record<FoodField, string>>>({});
+  /** Stores for „Kaufe ich bei“ (L4); `undefined` without connection or when they could not be read. */
+  let stores = $state<Store[] | undefined>(undefined);
+  let buyHereBefore = $state<string[]>([]);
+  let buyHere = $state<string[]>([]);
   let conflict = $state(false);
   let busy = $state(false);
   let dialog = $state<HTMLDialogElement>();
@@ -93,6 +104,7 @@
     synonyms: $state.snapshot(synonyms),
     newSynonym,
     keepForm: $state.snapshot(keepForm),
+    buyHere: [...buyHere].sort(),
   });
   const dirty = $derived(status === 'ready' && !readOnly && isDirty(baseline, snapshotForm()));
   $effect(() => {
@@ -123,7 +135,29 @@
     );
   }
 
+  /** The stores and which of them carry this entry; offline or on failure the ticks stay away. */
+  async function loadStores(foodId: string | undefined): Promise<void> {
+    stores = undefined;
+    buyHereBefore = [];
+    buyHere = [];
+    if (offline) return;
+    const result = await getJson('/api/stores', storeListResponse);
+    if (!result.ok) return;
+    stores = result.value.stores.map((entry) => entry.store);
+    buyHereBefore = foodId === undefined ? [] : carriedBy({ kind: 'food', id: foodId }, stores);
+    buyHere = [...buyHereBefore];
+  }
+
+  /** The ticks go to the stores after the entry is saved (L4). */
+  async function applyBuyHere(foodId: string): Promise<void> {
+    if (stores === undefined) return;
+    const outcome = await saveBuyHere({ kind: 'food', id: foodId }, buyHereBefore, buyHere);
+    if (outcome === 'failed') notify(de.buyHere.failed, null);
+    else if (outcome === 'saved') await onPull('shopping');
+  }
+
   async function fromDevice(): Promise<void> {
+    await loadStores(undefined);
     const food = (await readRecipeSnapshot(store))?.foods.find((f) => f.id === id);
     readOnly = true;
     saved = food;
@@ -160,6 +194,7 @@
         household: true,
       };
       version = 0;
+      await loadStores(undefined);
       fillForm(saved);
       status = 'ready';
       return;
@@ -178,6 +213,7 @@
       readOnly = false;
       saved = current.value.food;
       version = current.value.version;
+      await loadStores(current.value.food.id);
       fillForm(current.value.food);
       status = 'ready';
     } else if (current.ok || current.status === 404) {
@@ -235,6 +271,7 @@
       if (created.ok) {
         await keepOnDevice({ ...food, id: created.value.id }, true);
         notify(de.foods.saved, created.value.tx, 'area');
+        await applyBuyHere(created.value.id);
         setLeaveGuard(undefined);
         navigate(card(created.value.id));
         return;
@@ -255,6 +292,7 @@
       errors = {};
       await keepOnDevice(food);
       notify(de.foods.saved, result.value.tx, 'area');
+      await applyBuyHere(food.id);
       setLeaveGuard(undefined);
       navigate(card(food.id));
       return;
@@ -429,6 +467,10 @@
             ><Sync />{de.editor.reload}</button
           >
         </div>
+      {/if}
+
+      {#if stores !== undefined}
+        <BuyHereStores {stores} bind:chosen={buyHere} disabled={locked} />
       {/if}
 
       <div class="button-row">

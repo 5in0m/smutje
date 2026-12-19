@@ -223,4 +223,50 @@ describe('reconcileLines', () => {
     const r = run({ current: [line(KERZEN, { manual: true })], fresh: [milk(), line('a|-')] });
     expect(r.lines).toEqual(sortLines(r.lines));
   });
+
+  it('26: an open line with an own amount keeps it and remembers the new plan amount', () => {
+    const r = run({
+      current: [milk({ amount: 2000, planAmount: { amount: 1000, unit: 'ml' } })],
+      fresh: [milk({ amount: 600 })],
+    });
+    expect(r.lines).toEqual([
+      milk({ amount: 2000, unit: 'ml', planAmount: { amount: 600, unit: 'ml' } }),
+    ]);
+    expect(r.diff.changed).toEqual([]);
+  });
+
+  it('27: packs follow the own amount', () => {
+    const pack = { amount: 500, unit: 'ml' } as const;
+    const r = run({
+      current: [milk({ amount: 2000, pack, packs: 2, planAmount: { amount: 1000, unit: 'ml' } })],
+      fresh: [milk({ amount: 1000, pack, packs: 2 })],
+    });
+    expect(r.lines[0]).toMatchObject({ amount: 2000, packs: 4 });
+  });
+
+  it('25: a bought line with planAmount opens again with the plan amount', () => {
+    const r = run({
+      current: [milk({ amount: 2000, planAmount: { amount: 1000, unit: 'ml' } })],
+      fresh: [milk({ amount: 600 })],
+      status: [['milch|volume', 'bought']],
+      rangeChanged: true,
+    });
+    expect(r.lines).toEqual([milk({ amount: 600, openedAt: NOW })]);
+  });
+
+  it('23: a line in conflict keeps its own amount', () => {
+    const r = run({
+      current: [milk({ amount: 2000, planAmount: { amount: 1000, unit: 'ml' } })],
+      fresh: [milk({ amount: 600 })],
+      status: [['milch|volume', 'conflict']],
+    });
+    expect(r.lines[0]).toMatchObject({ amount: 2000, planAmount: { amount: 600, unit: 'ml' } });
+  });
+
+  it('24: an open line with planAmount goes without a fresh line', () => {
+    const own = milk({ amount: 2000, planAmount: { amount: 1000, unit: 'ml' } });
+    const r = run({ current: [own] });
+    expect(r.diff.removed).toEqual([own]);
+    expect(r.resetKeys).toEqual(['milch|volume']);
+  });
 });

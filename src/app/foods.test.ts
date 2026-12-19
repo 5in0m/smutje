@@ -25,6 +25,7 @@ import {
   updateDefaultFoods,
   updateFood,
 } from './foods.ts';
+import { createStore, getStore, updateStore } from './stores.ts';
 import { undoTx } from './undo.ts';
 
 const food = (id: string, name: string, extra: Partial<Food> = {}): Food => ({
@@ -495,6 +496,19 @@ describe('own foods', () => {
     expect(!result.ok && result.reason === 'invalid' && result.findings[0]?.code).toBe(
       'catalog-food',
     );
+  });
+
+  it('deleteFood takes the food out of every store, so the store can still be saved (L3)', () => {
+    const made = createFood(store, ctx, own('Grünkohl-Pesto'));
+    if (!made.ok) throw new Error('food failed');
+    const foodId = made.value.id;
+    const storeCtx = { ...ctx, newId: () => '00000000-0000-4000-8000-000000000001' };
+    const shop = createStore(store, storeCtx, { name: 'Aldi', foodIds: [foodId] });
+    if (!shop.ok) throw new Error('store failed');
+    expect(deleteFood(store, ctx, foodId, 1).ok).toBe(true);
+    const entry = getStore(store, shop.value.id);
+    expect(entry?.store.foodIds).toEqual([]);
+    expect(updateStore(store, ctx, shop.value.id, entry?.version ?? 0, entry?.store).ok).toBe(true);
   });
 
   it('deleteFood refuses a food in use and deletes an unused one, undo brings it back', () => {

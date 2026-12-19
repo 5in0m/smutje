@@ -13,7 +13,11 @@ import { createPlanEntry, deletePlanEntry, listPlan } from './plan.ts';
 import { createProduct } from './products.ts';
 import { createRecipe } from './recipes.ts';
 import { sendShoppingEvents } from './shopping-events.ts';
-import { addShoppingLine, setShoppingLineProduct } from './shopping-lines.ts';
+import {
+  addShoppingLine,
+  setShoppingLineAmount,
+  setShoppingLineProduct,
+} from './shopping-lines.ts';
 import {
   createShoppingList,
   getCurrentList,
@@ -233,6 +237,26 @@ describe('refreshShoppingList', () => {
     const spaghetti = getCurrentList(store)?.list.lines.find((l) => l.key === 'spaghetti|mass');
     expect(spaghetti).toMatchObject({ amount: 400, openedAt: ctx.now }); // 1000 g needed, the 600 g bought sit in the pantry;
     expect(listEvents(store, listId)).toHaveLength(0);
+  });
+
+  it('an own amount on a plan line stays after refresh and is no plan change (E22)', () => {
+    const listId = createWeek();
+    const before = planChangeCount(store);
+    const set = setShoppingLineAmount(store, ctx, listId, {
+      version: currentVersion(),
+      key: 'spaghetti|mass',
+      amount: 900,
+      unit: 'g',
+    });
+    expect(set.ok).toBe(true);
+    expect(planChangeCount(store)).toBe(before);
+    expect(refreshShoppingList(store, ctx, listId, currentVersion()).ok).toBe(true);
+    expect(getCurrentList(store)?.list.lines.find((l) => l.key === 'spaghetti|mass')).toMatchObject(
+      {
+        amount: 900,
+        planAmount: { amount: 600, unit: 'g' },
+      },
+    );
   });
 
   it('refuses a range that ends before it starts', () => {

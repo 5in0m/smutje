@@ -1,21 +1,29 @@
 // The product of a shopping line: which product fits a need and how many packs, the product fields of a line;
-// a product without fill fits a need in its count unit (ADR-012, ADR-048).
+// a product without fill fits a need in its count unit; packs by the fields of a line (E22) (ADR-012, ADR-048, ADR-075).
 import { countUnitOf } from './units.ts';
 import { packUnitOf } from './package.ts';
 import { currentPrice, packsFor } from './product.ts';
-import type { Product, ShoppingLine } from './schema.ts';
-import type { UnitCode } from './units.ts';
+import type { Pack, Product, ShoppingLine } from './schema.ts';
+import type { PackUnit, UnitCode } from './units.ts';
 
 const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Packs for a need by the product fields of a line (E22): by the fill, else whole packs in the count unit. */
+export function packsOfFields(
+  need: { amount: number; unit: UnitCode | undefined },
+  fields: { pack?: Pack | undefined; packUnit?: PackUnit | undefined },
+): number | undefined {
+  if (fields.pack !== undefined) return packsFor(need, fields.pack)?.packs;
+  if (need.unit !== countUnitOf(fields.packUnit ?? 'packung')) return undefined;
+  return Math.max(Math.ceil(need.amount - 1e-9), need.amount > 0 ? 1 : 0);
+}
 
 /** Packs of the product for a need: by its fill, else whole packs when the need is in its count unit. */
 export function packsOfProduct(
   need: { amount: number; unit: UnitCode | undefined },
   product: Product,
 ): number | undefined {
-  if (product.pack !== undefined) return packsFor(need, product.pack)?.packs;
-  if (need.unit !== countUnitOf(packUnitOf(product))) return undefined;
-  return Math.max(Math.ceil(need.amount - 1e-9), need.amount > 0 ? 1 : 0);
+  return packsOfFields(need, { pack: product.pack, packUnit: packUnitOf(product) });
 }
 
 /**

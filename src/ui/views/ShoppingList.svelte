@@ -12,7 +12,7 @@
     type ShoppingSnapshot,
   } from '../../domain/contract/shopping.ts';
   import type { Food, LineStatus, Product } from '../../domain/model/schema.ts';
-  import { storeOfLine, storesFor } from '../../domain/model/stores.ts';
+  import { carryingStores, storeOfLine } from '../../domain/model/stores.ts';
   import type { SyncArea } from '../../domain/offline/news.ts';
   import { sendJson } from '../api/client.ts';
   import { today } from '../clock.ts';
@@ -216,11 +216,10 @@
     announcement = text;
   }
 
-  /** The stores the menu offers: all that have the food, except the one the line belongs to now (ADR-063). */
+  /** The stores the menu offers: all that carry the line (product before food), except the one the line belongs to now (ADR-063). */
   function elsewhereOf(view: LineView): { id: string; name: string }[] {
-    if (view.line.foodId === undefined) return [];
     const owner = storeOfLine(view.line, view.storeId, chosenStore?.id, stores);
-    return storesFor(view.line.foodId, stores).filter((entry) => entry.id !== owner?.id);
+    return carryingStores(view.line, stores).filter((entry) => entry.id !== owner?.id);
   }
 
   const storeName = (id: string | null | undefined): string | undefined =>

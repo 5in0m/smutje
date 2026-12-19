@@ -265,9 +265,10 @@ function canonical(value: unknown): string {
   );
 }
 
-/** Two lines are the same apart from field order and `openedAt` (E18, ADR-074). */
+/** Two lines are the same apart from field order, `openedAt` and `planAmount` (E18, E22, ADR-074, ADR-075). */
 export function sameLine(a: ShoppingLine, b: ShoppingLine): boolean {
-  return canonical({ ...a, openedAt: undefined }) === canonical({ ...b, openedAt: undefined });
+  const bare = (line: ShoppingLine) => ({ ...line, openedAt: undefined, planAmount: undefined });
+  return canonical(bare(a)) === canonical(bare(b));
 }
 
 /** Sum of packs × price per pack in cents; `unknown` counts lines without packs or price. */

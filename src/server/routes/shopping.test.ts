@@ -1,4 +1,4 @@
-// Tests the shopping list endpoints over real HTTP with a session: 401, create matches an existing list, lines, remove an own line (E15), set its amount (E17), events, snapshot with people (ADR-007, ADR-013, ADR-017).
+// Tests the shopping list endpoints over real HTTP with a session: 401, create matches an existing list, lines, remove an own line (E15), set its amount (E17, E22), events, snapshot with people (ADR-007, ADR-013, ADR-017).
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -315,6 +315,45 @@ describe('shopping list over HTTP', () => {
       key: 'name|mengentest|kg',
       amount: 1,
       unit: 'kg',
+    });
+  });
+
+  it('sets the amount of a plan line and remembers the plan amount (E22)', async () => {
+    const recipe = await call('POST', '/api/recipes', {
+      recipe: {
+        title: 'Erfundener Mengenkuchen',
+        basis: { kind: 'person' },
+        ingredients: [{ name: 'Mehl', amount: 100, unit: 'g' }],
+        steps: ['Backen.'],
+        tags: [],
+        source: { kind: 'editor' },
+        reviewNotes: [],
+      },
+    });
+    const recipeId = (recipe.body as { id: string }).id;
+    const week = { from: '2099-06-01', to: '2099-06-07' };
+    await call('POST', '/api/plan', {
+      entry: { date: week.from, mealId: 'abend', recipeId, persons: 2 },
+    });
+    const created = await call('POST', '/api/shopping/lists', week);
+    const { id, version } = created.body as { id: string; version: number };
+    const before = shoppingSnapshotResponse.parse((await call('GET', '/api/sync/shopping')).body);
+    const planKey = before.list?.list.lines.find((line) => !line.manual)?.key ?? '';
+    expect(planKey).not.toBe('');
+    const live = before.list?.version ?? version;
+    expect(
+      await call('POST', `/api/shopping/lists/${id}/lines/amount`, {
+        version: live,
+        key: planKey,
+        amount: 7,
+        unit: 'kg',
+      }),
+    ).toMatchObject({ status: 200 });
+    const after = shoppingSnapshotResponse.parse((await call('GET', '/api/sync/shopping')).body);
+    expect(after.list?.list.lines.find((line) => line.key === planKey)).toMatchObject({
+      amount: 7,
+      unit: 'kg',
+      planAmount: expect.any(Object) as object,
     });
   });
 

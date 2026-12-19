@@ -15,6 +15,7 @@ import {
   type Purchase,
 } from '../domain/model/schema.ts';
 import type { DocumentStore, WriteOp } from '../domain/ports.ts';
+import { withoutInStores } from './store-cleanup.ts';
 import { conflictOf, type CommandResult } from './command-result.ts';
 import type { CommandContext } from './context.ts';
 import { getFood } from './foods.ts';
@@ -233,7 +234,7 @@ export function addProductEan(
   return { ok: true, value: { id, version: result.documents[0]?.version ?? 0, tx: result.tx } };
 }
 
-/** Command `product.delete`: only a product no pantry item points to. */
+/** Command `product.delete`: only a product no pantry item points to; takes it out of every store (L3). */
 export function deleteProduct(
   store: DocumentStore,
   ctx: CommandContext,
@@ -251,6 +252,7 @@ export function deleteProduct(
   }
   const result = store.write({ command: 'product.delete', by: ctx.by, at: ctx.now }, [
     { type: 'delete', kind: 'product', id, expectedVersion },
+    ...withoutInStores(store, 'product', id),
   ]);
   if (!result.ok) return conflictOf(result);
   return { ok: true, value: { tx: result.tx } };

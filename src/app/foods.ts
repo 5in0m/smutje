@@ -10,6 +10,7 @@ import { foodSchema, type Food } from '../domain/model/schema.ts';
 import type { DocumentStore, WriteOp } from '../domain/ports.ts';
 import { readAllRecipes } from './recipes.ts';
 import { getSettings } from './settings.ts';
+import { withoutInStores } from './store-cleanup.ts';
 import { conflictOf, type CommandResult } from './command-result.ts';
 import type { CommandContext } from './context.ts';
 
@@ -239,7 +240,7 @@ export function createFood(
   return { ok: true, value: { id, version: result.documents[0]?.version ?? 1, tx: result.tx } };
 }
 
-/** Command `food.delete`: only an own food that no recipe, pantry entry or product names. */
+/** Command `food.delete`: only an own food that no recipe, pantry entry or product names; takes it out of every store (L3). */
 export function deleteFood(
   store: DocumentStore,
   ctx: CommandContext,
@@ -274,6 +275,7 @@ export function deleteFood(
   }
   const result = store.write({ command: 'food.delete', by: ctx.by, at: ctx.now }, [
     { type: 'delete', kind: 'food', id, expectedVersion },
+    ...withoutInStores(store, 'food', id),
   ]);
   if (!result.ok) return conflictOf(result);
   return { ok: true, value: { tx: result.tx } };

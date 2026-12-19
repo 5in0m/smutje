@@ -20,6 +20,7 @@ import {
   updateProduct,
 } from './products.ts';
 import { pantrySnapshot } from './snapshot.ts';
+import { createStore, getStore, updateStore } from './stores.ts';
 import { undoTx } from './undo.ts';
 
 const ID = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -273,6 +274,18 @@ describe('addProductEan', () => {
       reason: 'invalid',
       findings: [{ level: 'error', path: 'code', code: 'too-many', params: { max: 10 } }],
     });
+  });
+});
+
+describe('deleteProduct and the stores (L3)', () => {
+  it('takes the product out of every store, so the store can still be saved', () => {
+    createProduct(store, ctx, input);
+    const shop = createStore(store, ctx, { name: 'Aldi', productIds: [ID(1)] });
+    if (!shop.ok) throw new Error('store failed');
+    expect(deleteProduct(store, ctx, ID(1), 1).ok).toBe(true);
+    const entry = getStore(store, shop.value.id);
+    expect(entry?.store.productIds).toEqual([]);
+    expect(updateStore(store, ctx, shop.value.id, entry?.version ?? 0, entry?.store).ok).toBe(true);
   });
 });
 

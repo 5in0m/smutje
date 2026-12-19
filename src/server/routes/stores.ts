@@ -1,10 +1,14 @@
-// Stores over HTTP: list, create, change, delete; every route needs a session (ARCHITECTURE.md §5, ADR-014).
+// Stores over HTTP: list, create, change, set where a food or product is bought, delete; every route needs a session (ARCHITECTURE.md §5, ADR-014).
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import type { CommandResult } from '../../app/command-result.ts';
 import type { CommandContext } from '../../app/context.ts';
-import { createStore, deleteStore, listStores, updateStore } from '../../app/stores.ts';
-import { createStoreRequest, updateStoreRequest } from '../../domain/contract/stores.ts';
+import { createStore, deleteStore, listStores, setBuyHere, updateStore } from '../../app/stores.ts';
+import {
+  buyHereRequest,
+  createStoreRequest,
+  updateStoreRequest,
+} from '../../domain/contract/stores.ts';
 import type { DocumentStore } from '../../domain/ports.ts';
 import type { ApiRequest, ApiResponse, Route } from '../http/router.ts';
 
@@ -66,6 +70,13 @@ export function storeRoutes(options: {
         withBody(createStoreRequest, (ctx, body) =>
           answer(createStore(documents, ctx, body.store), 201),
         ),
+      ),
+    },
+    {
+      method: 'PUT',
+      pattern: '/api/stores/buy-here',
+      handler: command(
+        withBody(buyHereRequest, (ctx, body) => answer(setBuyHere(documents, ctx, body))),
       ),
     },
     {

@@ -1,7 +1,15 @@
 // Tests the store editor functions: moving aisles, searching foods, the chosen foods (ADR-014).
 import { describe, expect, it } from 'vitest';
-import type { Food } from '../domain/model/schema.ts';
-import { chosenFoods, foodMatches, moveAisle, storeFindings } from './store-form.ts';
+import type { Food, Product } from '../domain/model/schema.ts';
+import {
+  chosenFoods,
+  chosenProducts,
+  foodMatches,
+  moveAisle,
+  productLabel,
+  productMatches,
+  storeFindings,
+} from './store-form.ts';
 
 const food = (id: string, name: string, synonyms: string[] = []): Food => ({
   id,
@@ -41,6 +49,51 @@ describe('chosenFoods', () => {
     expect(chosenFoods(foods, ['birne', 'weg', 'apfel'])).toEqual([
       { id: 'apfel', name: 'Apfel' },
       { id: 'birne', name: 'Birne' },
+      { id: 'weg', name: 'weg' },
+    ]);
+  });
+});
+
+const product = (id: string, name: string, pack?: Product['pack']): Product => ({
+  id,
+  name,
+  eans: [],
+  prices: [],
+  ...(pack === undefined ? {} : { pack }),
+});
+const products = [
+  product('p1', 'Spaghetti', { amount: 500, unit: 'g' }),
+  product('p2', 'Spülmittel'),
+  product('p3', 'Spaghetti', { amount: 1, unit: 'kg' }),
+];
+
+describe('productLabel', () => {
+  it('names the fill when there is one', () => {
+    expect(productLabel(products[0] as Product)).toBe('Spaghetti, 500 g');
+    expect(productLabel(products[1] as Product)).toBe('Spülmittel');
+  });
+});
+
+describe('productMatches', () => {
+  it('finds by name, without the chosen ones, by label', () => {
+    expect(productMatches(products, 'SPA', []).map((p) => p.id)).toEqual(['p3', 'p1']);
+    expect(productMatches(products, 'spa', ['p3']).map((p) => p.id)).toEqual(['p1']);
+  });
+  it('finds nothing for an empty query and keeps to the limit', () => {
+    expect(productMatches(products, ' ', [])).toEqual([]);
+    expect(productMatches(products, 'sp', [], 1)).toHaveLength(1);
+    const many = Array.from({ length: 30 }, (_, i) =>
+      product(`q${String(i)}`, `Reis ${String(i)}`),
+    );
+    expect(productMatches(many, 'reis', [])).toHaveLength(20);
+  });
+});
+
+describe('chosenProducts', () => {
+  it('names the chosen products by label, unknown ids at the end', () => {
+    expect(chosenProducts(products, ['p2', 'weg', 'p1'])).toEqual([
+      { id: 'p1', name: 'Spaghetti, 500 g' },
+      { id: 'p2', name: 'Spülmittel' },
       { id: 'weg', name: 'weg' },
     ]);
   });

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { AISLES, type ShoppingEvent, type ShoppingLine, type Store } from './schema.ts';
 import {
   aisleOrderOf,
+  carryingStores,
   otherStore,
   plannedStoreId,
   sortLines,
@@ -19,6 +20,10 @@ const line = (name: string, aisle: ShoppingLine['aisle'], foodId?: string): Shop
   inPantry: false,
   manual: false,
   recipeIds: [],
+});
+const withProduct = (base: ShoppingLine, productId: string): ShoppingLine => ({
+  ...base,
+  productId,
 });
 const store = (n: number, name: string, extra: Partial<Store> = {}): Store => ({
   id: id(n),
@@ -185,5 +190,37 @@ describe('storeOfLine', () => {
     expect(
       storeOfLine(line('Reis', 'trockenware', 'reis'), undefined, id(1), stores),
     ).toBeUndefined();
+  });
+});
+
+describe('carryingStores (L3)', () => {
+  const aldi = store(1, 'Aldi', { foodIds: ['spaghetti'] });
+  const lidl = store(2, 'Lidl', { productIds: [id(50)] });
+  const stores = [aldi, lidl];
+  const pasta = line('Spaghetti', 'trockenware', 'spaghetti');
+
+  it('takes the stores of the product before those of the food', () => {
+    expect(carryingStores(withProduct(pasta, id(50)), stores)).toEqual([lidl]);
+  });
+
+  it('falls back to the food when the product has no store', () => {
+    expect(carryingStores(withProduct(pasta, id(51)), stores)).toEqual([aldi]);
+  });
+
+  it('takes the food for a line without product', () => {
+    expect(carryingStores(pasta, stores)).toEqual([aldi]);
+  });
+
+  it('takes the product for a line without food', () => {
+    const noFood = withProduct(line('Nudeln', 'trockenware'), id(50));
+    expect(carryingStores(noFood, stores)).toEqual([lidl]);
+  });
+
+  it('is empty for a line with neither', () => {
+    expect(carryingStores(line('Kerze', 'haushalt'), stores)).toEqual([]);
+  });
+
+  it('lets storeOfLine skip the chosen store when only the product is elsewhere', () => {
+    expect(storeOfLine(withProduct(pasta, id(50)), undefined, aldi.id, stores)?.name).toBe('Lidl');
   });
 });

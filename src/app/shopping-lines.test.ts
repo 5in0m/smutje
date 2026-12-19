@@ -1,4 +1,4 @@
-// Tests removing an own line of the shopping list with its events, and undo of it (E15), and setting its amount later (E17) (ADR-013, ADR-043).
+// Tests removing an own line of the shopping list with its events, and undo of it (E15), setting its amount later (E17) and the amount of a plan line (E22) (ADR-013, ADR-043, ADR-075).
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { DeviceEvent } from '../domain/contract/shopping.ts';
 import type { Food, LineStatus, RecipeDraft } from '../domain/model/schema.ts';
@@ -246,12 +246,9 @@ describe('setShoppingLineAmount (E17)', () => {
     expect(lineOf('Zucker')).toMatchObject({ amount: 1, unit: 'kg', packs: 2 });
   });
 
-  it('refuses plan lines, done lines, keys of other lines and a unit without amount', () => {
+  it('refuses done lines, duplicate keys and a unit without amount', () => {
     const set = (key: string, amount: number | null, unit: 'g' | 'kg' | null) =>
       setShoppingLineAmount(store, ctx, listId, { version: versionNow(), key, amount, unit });
-    expect(set('zwiebel|stueck', 1, 'kg')).toMatchObject({
-      findings: [{ path: 'key', code: 'not-manual' }],
-    });
     addShoppingLine(store, ctx, listId, { version: versionNow(), name: 'Hefe', unit: 'g' });
     expect(set(HEFE, 2, 'g')).toMatchObject({
       findings: [{ path: 'amount', code: 'duplicate-line' }],
@@ -260,6 +257,54 @@ describe('setShoppingLineAmount (E17)', () => {
       findings: [{ path: 'amount', code: 'unit-without-amount' }],
     });
     send(event(3, HEFE, 'not-bought'));
-    expect(set(HEFE, 1, 'kg')).toMatchObject({ findings: [{ path: 'key', code: 'line-done' }] });
+    expect(set(HEFE, 1, 'kg').ok).toBe(true);
+    send({ ...event(4, 'name|hefe|kg', 'bought'), basedOn: null });
+    expect(set('name|hefe|kg', 2, 'kg')).toMatchObject({
+      findings: [{ path: 'key', code: 'line-done' }],
+    });
+  });
+});
+
+describe('setShoppingLineAmount (E22)', () => {
+  const lineOf = (name: string) => current()?.list.lines.find((line) => line.name === name);
+  const versionNow = (): number => current()?.version ?? 0;
+  const set = (key: string, amount: number | null, unit: 'stueck' | 'kg' | 'dose' | null) =>
+    setShoppingLineAmount(store, ctx, listId, { version: versionNow(), key, amount, unit });
+
+  it('sets an amount on a plan line; key and events stay, the plan amount is remembered', () => {
+    const before = lineOf('Zwiebel');
+    send(event(1, 'zwiebel|stueck', 'not-bought'));
+    expect(set('zwiebel|stueck', 5, 'stueck').ok).toBe(true);
+    expect(lineOf('Zwiebel')).toMatchObject({
+      key: 'zwiebel|stueck',
+      amount: 5,
+      unit: 'stueck',
+      planAmount: { amount: before?.amount, unit: 'stueck' },
+    });
+    expect(eventKeys()).toContain('zwiebel|stueck');
+  });
+
+  it('back to the plan amount drops planAmount', () => {
+    const before = lineOf('Zwiebel');
+    set('zwiebel|stueck', 5, 'stueck');
+    set('zwiebel|stueck', before?.amount ?? 0, 'stueck');
+    expect(lineOf('Zwiebel')).not.toHaveProperty('planAmount');
+  });
+
+  it('another unit keeps the key', () => {
+    set('zwiebel|stueck', 1, 'kg');
+    expect(lineOf('Zwiebel')).toMatchObject({ key: 'zwiebel|stueck', amount: 1, unit: 'kg' });
+  });
+
+  it('refuses a bought plan line', () => {
+    send(event(2, 'zwiebel|stueck', 'bought'));
+    expect(set('zwiebel|stueck', 5, 'stueck')).toMatchObject({
+      findings: [{ path: 'key', code: 'line-done' }],
+    });
+  });
+
+  it('an own line stays without planAmount', () => {
+    set(HEFE, 2, 'dose');
+    expect(lineOf('Hefe')).not.toHaveProperty('planAmount');
   });
 });

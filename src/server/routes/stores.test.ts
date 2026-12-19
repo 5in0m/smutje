@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { seedFoods } from '../../app/foods.ts';
 import { shoppingSnapshotResponse } from '../../domain/contract/shopping.ts';
-import { storeListResponse } from '../../domain/contract/stores.ts';
+import { buyHereResponse, storeListResponse } from '../../domain/contract/stores.ts';
 import type { Food } from '../../domain/model/schema.ts';
 import { createDataCipher } from '../../storage/crypto/data-cipher.ts';
 import { migrate, openDatabase } from '../../storage/sqlite/database.ts';
@@ -88,6 +88,7 @@ describe('stores over HTTP', () => {
       ['POST', '/api/stores', { store: market }],
       ['PUT', `/api/stores/${ID}`, { store: market, version: 1 }],
       ['DELETE', `/api/stores/${ID}?version=1`],
+      ['PUT', '/api/stores/buy-here', { target: { kind: 'food', id: 'apfel' }, storeIds: [] }],
     ];
     for (const [method, path, body] of endpoints) {
       expect(await call(method, path, body, false)).toEqual({
@@ -95,6 +96,28 @@ describe('stores over HTTP', () => {
         body: { error: 'unauthorized' },
       });
     }
+  });
+
+  it('sets where a food is bought (L3) and does not treat buy-here as a store id', async () => {
+    const created = await call('POST', '/api/stores', { store: market });
+    const { id } = created.body as { id: string };
+    expect(await call('PUT', '/api/stores/buy-here', { target: 1 })).toEqual({
+      status: 400,
+      body: { error: 'bad-request' },
+    });
+    expect(
+      await call('PUT', '/api/stores/buy-here', {
+        target: { kind: 'food', id: 'apfel' },
+        storeIds: [ID.replace('1', '9')],
+      }),
+    ).toMatchObject({ status: 422 });
+    const ok = await call('PUT', '/api/stores/buy-here', {
+      target: { kind: 'food', id: 'apfel' },
+      storeIds: [],
+    });
+    expect(ok).toMatchObject({ status: 200, body: { changed: 1 } });
+    expect(buyHereResponse.safeParse(ok.body).success).toBe(true);
+    await call('DELETE', `/api/stores/${id}?version=2`);
   });
 
   it('creates, lists, changes and deletes; the shopping snapshot carries the stores', async () => {

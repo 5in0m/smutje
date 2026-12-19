@@ -1,4 +1,4 @@
-<!-- Creates, changes or deletes a store: name, order of the aisles with up and down, the foods bought there; only with a connection (ARCHITECTURE.md §8, ADR-014). -->
+<!-- Creates, changes or deletes a store: name, order of the aisles with up and down, the foods and products bought there; only with a connection (ARCHITECTURE.md §8, ADR-014). -->
 <script lang="ts">
   import { tip } from '../tip.ts';
   import LoadFailed from '../components/LoadFailed.svelte';
@@ -14,16 +14,25 @@
     writeResponse,
   } from '../../domain/contract/recipes.ts';
   import { storeListResponse } from '../../domain/contract/stores.ts';
-  import type { Aisle, Food } from '../../domain/model/schema.ts';
+  import type { Aisle, Food, Product } from '../../domain/model/schema.ts';
   import { aisleOrderOf } from '../../domain/model/stores.ts';
   import type { SyncArea } from '../../domain/offline/news.ts';
   import { getJson, sendJson } from '../api/client.ts';
   import { de, fill } from '../i18n/de.ts';
   import type { LocalStore } from '../local/store.ts';
   import type { Notify } from '../notice.ts';
+  import { readPantrySnapshot } from '../offline/pantry-local.ts';
   import { readRecipeSnapshot } from '../offline/recipes-local.ts';
   import type { PullResult } from '../offline/sync.ts';
-  import { chosenFoods, foodMatches, moveAisle, storeFindings } from '../store-form.ts';
+  import {
+    chosenFoods,
+    chosenProducts,
+    foodMatches,
+    moveAisle,
+    productLabel,
+    productMatches,
+    storeFindings,
+  } from '../store-form.ts';
   import { isDirty, setLeaveGuard, askLeave } from '../leave-guard.ts';
 
   let {
@@ -46,8 +55,10 @@
   let name = $state('');
   let aisles = $state<Aisle[]>(aisleOrderOf(undefined));
   let foodIds = $state<string[]>([]);
+  let productIds = $state<string[]>([]);
   let version = $state(0);
   let foods = $state<Food[]>([]);
+  let products = $state<Product[]>([]);
   let query = $state('');
   let nameError = $state('');
   let message = $state('');
@@ -60,6 +71,7 @@
     name,
     aisles: $state.snapshot(aisles),
     foodIds: $state.snapshot(foodIds),
+    productIds: $state.snapshot(productIds),
   });
   const dirty = $derived(status === 'ready' && isDirty(saved, snapshot()));
   $effect(() => {
@@ -71,6 +83,8 @@
 
   const matches = $derived(foodMatches(foods, query, foodIds));
   const chosen = $derived(chosenFoods(foods, foodIds));
+  const productHits = $derived(productMatches(products, query, productIds));
+  const chosenProductList = $derived(chosenProducts(products, productIds));
 
   /** The store from the server; the foods from the recipe copy on the device. */
   /** Counts the reads; a failed read shows the hint instead of „Lädt …“ forever (X5). */
@@ -90,6 +104,7 @@
   async function loadOnce(): Promise<void> {
     status = 'loading';
     foods = (await readRecipeSnapshot(store))?.foods ?? [];
+    products = (await readPantrySnapshot(store))?.products.map((entry) => entry.product) ?? [];
     if (id === undefined) {
       status = 'ready';
       saved = snapshot();
@@ -108,6 +123,7 @@
     name = found.store.name;
     aisles = aisleOrderOf(found.store);
     foodIds = [...found.store.foodIds];
+    productIds = [...(found.store.productIds ?? [])];
     version = found.version;
     status = 'ready';
     saved = snapshot();
@@ -119,6 +135,12 @@
 
   function toggle(foodId: string, on: boolean): void {
     foodIds = on ? [...foodIds, foodId] : foodIds.filter((other) => other !== foodId);
+  }
+
+  function toggleProduct(productId: string, on: boolean): void {
+    productIds = on
+      ? [...productIds, productId]
+      : productIds.filter((other) => other !== productId);
   }
 
   /** After every write the device takes the shopping list again, which carries the stores. */
@@ -139,7 +161,7 @@
       return;
     }
     busy = true;
-    const body = { name: name.trim(), aisleOrder: aisles, foodIds };
+    const body = { name: name.trim(), aisleOrder: aisles, foodIds, productIds };
     const result =
       id === undefined
         ? await sendJson('POST', '/api/stores', { store: body }, writeResponse)
@@ -249,6 +271,7 @@
       <fieldset>
         <legend>{de.stores.field.foods}</legend>
         {#if chosen.length > 0}
+          <h3 class="group">{de.stores.group.foods}</h3>
           <ul class="foods">
             {#each chosen as food (food.id)}
               <li>
@@ -266,6 +289,25 @@
             {/each}
           </ul>
         {/if}
+        {#if chosenProductList.length > 0}
+          <h3 class="group">{de.stores.group.products}</h3>
+          <ul class="foods">
+            {#each chosenProductList as product (product.id)}
+              <li>
+                <label class="choice">
+                  <input
+                    type="checkbox"
+                    checked
+                    onchange={() => {
+                      toggleProduct(product.id, false);
+                    }}
+                  />
+                  {product.name}
+                </label>
+              </li>
+            {/each}
+          </ul>
+        {/if}
         <input
           bind:value={query}
           type="search"
@@ -274,6 +316,7 @@
           aria-label={de.stores.field.foods}
         />
         {#if matches.length > 0}
+          <h3 class="group">{de.stores.group.foods}</h3>
           <ul class="foods">
             {#each matches as food (food.id)}
               <li>
@@ -285,6 +328,24 @@
                     }}
                   />
                   {food.name}
+                </label>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+        {#if productHits.length > 0}
+          <h3 class="group">{de.stores.group.products}</h3>
+          <ul class="foods">
+            {#each productHits as product (product.id)}
+              <li>
+                <label class="choice">
+                  <input
+                    type="checkbox"
+                    onchange={() => {
+                      toggleProduct(product.id, true);
+                    }}
+                  />
+                  {productLabel(product)}
                 </label>
               </li>
             {/each}
@@ -400,6 +461,12 @@
     min-height: 1.25rem;
     height: 1.25rem;
     margin: 0;
+  }
+  .group {
+    margin: 0.5rem 0 0;
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--muted);
   }
   .error,
   .message {

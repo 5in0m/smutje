@@ -1,4 +1,4 @@
-// Changes to single lines of the shopping list: add a line (free or with a chosen food or product), set or remove the product, remove an own line (E15), set its amount later (E17) (ADR-012, ADR-013, ADR-043).
+// Changes to single lines of the shopping list: add a line (free or with a chosen food or product), set or remove the product, remove an own line (E15), set the amount of an open line later (E17, E22) (ADR-012, ADR-013, ADR-043, ADR-075).
 import { buildFoodIndex, matchFood } from '../domain/foods/match.ts';
 import type { Finding } from '../domain/model/result.ts';
 import { MAX_LINES, type ShoppingLine } from '../domain/model/schema.ts';
@@ -180,9 +180,16 @@ function withAmount(
   };
 }
 
+const sameAmount = (
+  a: { amount?: number | undefined; unit?: UnitCode | undefined },
+  b: { amount?: number | undefined; unit?: UnitCode | undefined },
+): boolean => a.amount === b.amount && a.unit === b.unit;
+
 /**
- * Sets or removes the amount of a line typed by hand that is still open (E17). The key follows the
- * new unit; the events of the old key go in the same write. With a product the packs follow the amount.
+ * Sets or removes the amount of an open line (E17, E22): status planned or not-bought. An own line
+ * moves to the key of the new unit, its old events go; a line from plan or minimum keeps its key and
+ * its events and remembers the plan amount (`planAmount`, ADR-075) until the amount equals it again.
+ * With a product the packs follow the amount.
  */
 export function setShoppingLineAmount(
   store: DocumentStore,
@@ -195,10 +202,9 @@ export function setShoppingLineAmount(
   const { list } = current;
   const line = list.lines.find((candidate) => candidate.key === input.key);
   if (line === undefined) return invalid('key', 'unknown-line');
-  if (!line.manual) return invalid('key', 'not-manual');
   const events = listEvents(store, id);
   const status = statusByKey(events.map((entry) => entry.event)).get(input.key) ?? 'planned';
-  if (status !== 'planned') return invalid('key', 'line-done');
+  if (status !== 'planned' && status !== 'not-bought') return invalid('key', 'line-done');
   if (input.amount === null && input.unit !== null) {
     return invalid('amount', 'unit-without-amount');
   }
@@ -211,9 +217,19 @@ export function setShoppingLineAmount(
         : (packsOfProduct({ amount: input.amount, unit: next.unit }, product.product) ?? 1);
     next = { ...withoutProduct(next), ...productFields(product.product, packs) };
   }
-  const newKey = lineKey({ name: line.name, foodId: line.foodId, unit: next.unit });
-  if (newKey !== line.key && list.lines.some((candidate) => candidate.key === newKey)) {
-    return invalid('amount', 'duplicate-line');
+  let newKey = line.key;
+  if (line.manual) {
+    newKey = lineKey({ name: line.name, foodId: line.foodId, unit: next.unit });
+    if (newKey !== line.key && list.lines.some((candidate) => candidate.key === newKey)) {
+      return invalid('amount', 'duplicate-line');
+    }
+  } else {
+    const plan = line.planAmount ?? {
+      ...(line.amount === undefined ? {} : { amount: line.amount }),
+      ...(line.unit === undefined ? {} : { unit: line.unit }),
+    };
+    if (sameAmount(next, plan)) delete next.planAmount;
+    else next = { ...next, planAmount: plan };
   }
   next = { ...next, key: newKey };
   const dropped =

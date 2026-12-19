@@ -11,6 +11,7 @@
   import { untrack } from 'svelte';
   import { listPeopleResponse, type PersonView } from '../../domain/contract/accounts.ts';
   import { setPriceResponse } from '../../domain/contract/products.ts';
+  import { storeListResponse } from '../../domain/contract/stores.ts';
   import {
     conflictResponse,
     invalidResponse,
@@ -23,11 +24,13 @@
     type Food,
     type PantryItem,
     type Product,
+    type Store,
   } from '../../domain/model/schema.ts';
   import type { SyncArea } from '../../domain/offline/news.ts';
   import { getJson, sendJson } from '../api/client.ts';
   import MoreBelow from '../components/MoreBelow.svelte';
   import PriceHistory from '../components/PriceHistory.svelte';
+  import BuyHereStores from '../components/BuyHereStores.svelte';
   import PackFields from '../components/PackFields.svelte';
   import ProductLookup from '../components/ProductLookup.svelte';
   import ScanBox from '../components/ScanBox.svelte';
@@ -40,6 +43,7 @@
   import { readPantrySnapshot } from '../offline/pantry-local.ts';
   import { readRecipeSnapshot } from '../offline/recipes-local.ts';
   import type { PullResult } from '../offline/sync.ts';
+  import { carriedBy, saveBuyHere } from '../buy-here.ts';
   import { scanMessage } from '../stock-in-form.ts';
   import {
     basePriceText,
@@ -85,6 +89,10 @@
   let scanning = $state(false);
   let offEnabled = $state(false);
   let pantry = $state<PantryItem[]>([]);
+  /** Stores for „Kaufe ich bei“ (L4); `undefined` when they could not be read. */
+  let stores = $state<Store[] | undefined>(undefined);
+  let buyHereBefore = $state<string[]>([]);
+  let buyHere = $state<string[]>([]);
 
   const rows = $derived(product === undefined ? [] : priceRows(product, currency, people ?? []));
 
@@ -106,7 +114,13 @@
   /** The form as loaded or last saved; typed changes differ from it (ADR-070). */
   let baseline = $state<ProductForm | undefined>(undefined);
   const dirty = $derived(
-    status === 'ready' && isDirty(baseline, form === undefined ? undefined : $state.snapshot(form)),
+    status === 'ready' &&
+      isDirty(
+        { form: baseline, buyHere: [...buyHereBefore].sort() },
+        form === undefined
+          ? undefined
+          : { form: $state.snapshot(form), buyHere: [...buyHere].sort() },
+      ),
   );
   $effect(() => {
     setLeaveGuard(dirty ? askLeave : undefined);
@@ -136,7 +150,22 @@
     version = found?.version ?? 0;
     form = toProductForm(found?.product, foods);
     baseline = $state.snapshot(form);
+    await loadStores();
     status = 'ready';
+  }
+
+  /** The stores and which of them carry this product; without them the ticks stay away. */
+  async function loadStores(): Promise<void> {
+    const result = await getJson('/api/stores', storeListResponse);
+    if (!result.ok) {
+      stores = undefined;
+      buyHereBefore = [];
+      buyHere = [];
+      return;
+    }
+    stores = result.value.stores.map((entry) => entry.store);
+    buyHereBefore = id === undefined ? [] : carriedBy({ kind: 'product', id }, stores);
+    buyHere = [...buyHereBefore];
   }
 
   /** Names for the history; without connection the person column stays empty. */
@@ -153,11 +182,25 @@
   });
 
   /** After every write the device takes the pantry again, so that price, day and person are the server's. */
-  async function done(message: string, tx: number | null, target?: string): Promise<void> {
+  async function done(
+    message: string,
+    tx: number | null,
+    target?: string,
+    productId?: string,
+  ): Promise<void> {
     notify(message, tx, 'pantry');
     await onPull('pantry');
+    if (productId !== undefined) await applyBuyHere(productId);
     setLeaveGuard(undefined);
     navigate(target ?? '/produkte');
+  }
+
+  /** The ticks of „Kaufe ich bei“ go to the stores after the product is saved (L4). */
+  async function applyBuyHere(productId: string): Promise<void> {
+    if (stores === undefined) return;
+    const outcome = await saveBuyHere({ kind: 'product', id: productId }, buyHereBefore, buyHere);
+    if (outcome === 'failed') notify(de.buyHere.failed, null);
+    else if (outcome === 'saved') await onPull('shopping');
   }
 
   const card = (productId: string | undefined): string =>
@@ -185,6 +228,7 @@
           de.undo.saved,
           result.value.tx,
           result.value.id === undefined ? undefined : card(result.value.id),
+          result.value.id,
         );
       else await failed(result.status, result.body);
       return;
@@ -225,7 +269,7 @@
       tx = result.value.tx ?? tx;
     }
     busy = false;
-    await done(message, tx, card(id));
+    await done(message, tx, card(id), id);
   }
 
   /** „1 Eintrag im Vorrat in g umgerechnet.“, counted on the device before saving; empty when the fill is not new. */
@@ -438,6 +482,10 @@
         {/if}
         {@render fieldError('price')}
       </label>
+
+      {#if stores !== undefined}
+        <BuyHereStores {stores} bind:chosen={buyHere} disabled={busy || offline} />
+      {/if}
 
       {#if id === undefined}
         <label>

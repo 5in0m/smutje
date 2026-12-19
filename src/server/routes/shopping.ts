@@ -1,4 +1,4 @@
-// The shopping list over HTTP: preview, create, refresh (can change the range, E18), add a line, set a product, remove an own line (E15), set the amount of an own line (E17), send status events; every route needs a session (ARCHITECTURE.md §5, ADR-007, ADR-013, ADR-017).
+// The shopping list over HTTP: preview, create, refresh (can change the range, E18), add a line, set a product, remove an own line (E15), set the amount of an open line (E17, E22), send status events; every route needs a session (ARCHITECTURE.md §5, ADR-007, ADR-013, ADR-017).
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
 import type { CommandResult } from '../../app/command-result.ts';

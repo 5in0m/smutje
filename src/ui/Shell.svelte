@@ -431,26 +431,26 @@
       admin={me.account.role === 'admin'}
     />
   {:else if r.name === 'food-new'}
-    <FoodEditor id={undefined} {notify} {navigate} {device} {store} {offline} />
+    <FoodEditor id={undefined} {notify} {navigate} {device} {store} {offline} {onPull} />
   {:else if r.name === 'food'}
     {#key `${r.id}-${String(reloadKey)}`}
       <FoodView id={r.id} {store} />
     {/key}
   {:else if r.name === 'food-edit'}
     {#key `${r.id}-${String(reloadKey)}`}
-      <FoodEditor id={r.id} {notify} {navigate} {device} {store} {offline} />
+      <FoodEditor id={r.id} {notify} {navigate} {device} {store} {offline} {onPull} />
     {/key}
   {:else if r.name === 'household'}
     <HouseholdList {reloadKey} {device} {store} {offline} {onPull} />
   {:else if r.name === 'household-new'}
-    <HouseholdEditor id={undefined} {notify} {navigate} {device} {store} {offline} />
+    <HouseholdEditor id={undefined} {notify} {navigate} {device} {store} {offline} {onPull} />
   {:else if r.name === 'household-item'}
     {#key `${r.id}-${String(reloadKey)}`}
       <HouseholdView id={r.id} {store} />
     {/key}
   {:else if r.name === 'household-edit'}
     {#key `${r.id}-${String(reloadKey)}`}
-      <HouseholdEditor id={r.id} {notify} {navigate} {device} {store} {offline} />
+      <HouseholdEditor id={r.id} {notify} {navigate} {device} {store} {offline} {onPull} />
     {/key}
   {:else if r.name === 'settings'}
     <Settings {me} {device} {store} {onLogout} />

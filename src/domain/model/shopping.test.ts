@@ -461,6 +461,12 @@ describe('sameLine', () => {
     expect(sameLine({ ...line, openedAt: '2026-12-10T08:00:00.000Z' }, line)).toBe(true);
   });
 
+  it('ignores planAmount (E22)', () => {
+    const [line] = build();
+    if (line === undefined) throw new Error('no line');
+    expect(sameLine({ ...line, planAmount: { amount: 1, unit: 'g' } }, line)).toBe(true);
+  });
+
   it('sees another amount', () => {
     const [line] = build();
     if (line === undefined) throw new Error('no line');

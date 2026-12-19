@@ -728,6 +728,69 @@ test('sets the amount of an own line later (E17)', async ({ page }) => {
   await expect(lineButton(page, name)).toBeVisible();
 });
 
+test('changes the amount of a plan line with plus and keeps it on refresh (E23)', async ({
+  page,
+}) => {
+  const name = `Mengenplan ${randomUUID().slice(0, 6)}`;
+  await login(page);
+  const recipeId = await createRecipe(page, {
+    title: `Zettel ${name}`,
+    ingredients: [{ amount: 2, name }],
+  });
+  await createPlanEntry(page, { date: await dayInBrowser(page, 0), recipeId });
+  await page.goto('/einkauf');
+  await openShoppingMore(page);
+  const create = page.getByRole('button', { name: de.shopping.create, exact: true });
+  if (await create.isVisible()) {
+    await create.click();
+    const dialog = page.getByRole('dialog', { name: de.shopping.create });
+    await expect(dialog.getByText(/^\d+ Zeilen$/)).toBeVisible();
+    await dialog.getByRole('button', { name: de.shopping.create, exact: true }).click();
+  } else {
+    await page.getByRole('button', { name: de.shopping.syncPlan }).click();
+    const refresh = page.getByRole('dialog', { name: de.shopping.refresh });
+    await refresh.getByRole('button', { name: de.shopping.apply }).click();
+  }
+  await expect(lineButton(page, name)).toBeVisible();
+
+  const openAmount = async (): Promise<void> => {
+    await lineItem(page, name)
+      .getByRole('button', { name: /^Mehr zu / })
+      .click();
+    await lineItem(page, name)
+      .getByRole('button', { name: de.shopping.menu.amount, exact: true })
+      .click();
+  };
+  await openAmount();
+  const field = lineItem(page, name).getByLabel(de.shopping.amountLabel);
+  const before = await field.inputValue();
+  await lineItem(page, name).getByRole('button', { name: de.shopping.amountMore }).click();
+  await lineItem(page, name).getByRole('button', { name: de.shopping.amountMore }).click();
+  const after = await field.inputValue();
+  expect(after).not.toBe(before);
+  await lineItem(page, name).getByRole('button', { name: de.shopping.save }).click();
+  const rowWith = (amount: string) =>
+    page.getByRole('checkbox', { name: new RegExp(`^${name}, ${amount.replace(/\s/g, '\\s')},`) });
+  await expect(rowWith(after)).toBeVisible();
+  await expect(rowWith(before)).toHaveCount(0);
+
+  // A change in the plan makes the refresh worth applying; the own amount stays.
+  await planToday(page, [`Zusatz ${name}`]);
+  await syncShopping(page);
+  await page.getByRole('button', { name: de.shopping.syncPlan }).click();
+  const refresh = page.getByRole('dialog', { name: de.shopping.refresh });
+  await refresh.getByRole('button', { name: de.shopping.apply }).click();
+  await syncShopping(page);
+  await expect(rowWith(after)).toBeVisible();
+
+  await openAmount();
+  await expect(
+    lineItem(page, name).getByText(fill(de.shopping.planAmount, { menge: before })),
+  ).toBeVisible();
+  await lineItem(page, name).getByRole('button', { name: de.shopping.toPlanAmount }).click();
+  await expect(rowWith(before)).toBeVisible();
+});
+
 test('takes the amount from the typed text (E16)', async ({ page }) => {
   await login(page);
   await planToday(page, ['Mengenprobe']);

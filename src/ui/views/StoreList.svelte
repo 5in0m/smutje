@@ -61,7 +61,10 @@
         <li>
           <a href={`/laeden/${store.id}/bearbeiten`}>
             <span class="name">{store.name}</span>
-            <span class="meta">{de.stores.field.foods}: {store.foodIds.length}</span>
+            <span class="meta"
+              >{de.stores.field.foods}: {store.foodIds.length +
+                (store.productIds?.length ?? 0)}</span
+            >
           </a>
         </li>
       {/each}

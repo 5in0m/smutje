@@ -10,7 +10,15 @@ import { migrations } from '../storage/sqlite/migrations.ts';
 import type { CommandContext } from './context.ts';
 import { seedFoods } from './foods.ts';
 import { shoppingSnapshot } from './snapshot.ts';
-import { createStore, deleteStore, getStore, listStores, updateStore } from './stores.ts';
+import { createProduct } from './products.ts';
+import {
+  createStore,
+  deleteStore,
+  getStore,
+  listStores,
+  setBuyHere,
+  updateStore,
+} from './stores.ts';
 import { undoTx } from './undo.ts';
 
 const ID = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -141,5 +149,95 @@ describe('shoppingSnapshot', () => {
     createStore(store, ctx, { name: 'Bioladen' });
     const snapshot = shoppingSnapshotResponse.parse(shoppingSnapshot(store, [], '2026-11-23'));
     expect(snapshot.stores.map((s) => s.name)).toEqual(['Bioladen', 'Wochenmarkt']);
+  });
+});
+
+describe('setBuyHere (L3)', () => {
+  const productOf = (): string => {
+    const created = createProduct(store, ctx, { name: 'Spaghetti', foodId: 'apfel' });
+    if (!created.ok) throw new Error('product failed');
+    return created.value.id;
+  };
+  const twoStores = (): [string, string] => {
+    const a = createStore(store, ctx, { name: 'Aldi' });
+    const b = createStore(store, ctx, { name: 'Lidl' });
+    if (!a.ok || !b.ok) throw new Error('store failed');
+    return [a.value.id, b.value.id];
+  };
+  const carriers = (productId: string): string[] =>
+    listStores(store)
+      .stores.filter((entry) => (entry.store.productIds ?? []).includes(productId))
+      .map((entry) => entry.store.id);
+
+  it('sets a product in two stores with one transaction', () => {
+    const product = productOf();
+    const [a, b] = twoStores();
+    const result = setBuyHere(store, ctx, {
+      target: { kind: 'product', id: product },
+      storeIds: [a, b],
+    });
+    expect(result).toMatchObject({ ok: true, value: { changed: 2 } });
+    expect(carriers(product).sort()).toEqual([a, b].sort());
+  });
+
+  it('takes it off the stores that are not named any more', () => {
+    const product = productOf();
+    const [a, b] = twoStores();
+    setBuyHere(store, ctx, { target: { kind: 'product', id: product }, storeIds: [a, b] });
+    const result = setBuyHere(store, ctx, {
+      target: { kind: 'product', id: product },
+      storeIds: [a],
+    });
+    expect(result).toMatchObject({ ok: true, value: { changed: 1 } });
+    expect(carriers(product)).toEqual([a]);
+  });
+
+  it('does nothing for the same choice again', () => {
+    const product = productOf();
+    const [a] = twoStores();
+    setBuyHere(store, ctx, { target: { kind: 'product', id: product }, storeIds: [a] });
+    const before = store.changesSince(0, 1000).length;
+    expect(
+      setBuyHere(store, ctx, { target: { kind: 'product', id: product }, storeIds: [a] }),
+    ).toEqual({ ok: true, value: { changed: 0, tx: null } });
+    expect(store.changesSince(0, 1000).length).toBe(before);
+  });
+
+  it('names an unknown product, food or store', () => {
+    const [a] = twoStores();
+    expect(
+      setBuyHere(store, ctx, { target: { kind: 'product', id: ID(99) }, storeIds: [a] }),
+    ).toEqual({
+      ok: false,
+      reason: 'invalid',
+      findings: [{ level: 'error', path: 'target.id', code: 'unknown-product' }],
+    });
+    expect(
+      setBuyHere(store, ctx, { target: { kind: 'food', id: 'nix' }, storeIds: [] }),
+    ).toMatchObject({ findings: [{ path: 'target.id', code: 'unknown-food' }] });
+    expect(
+      setBuyHere(store, ctx, { target: { kind: 'food', id: 'apfel' }, storeIds: [ID(99)] }),
+    ).toMatchObject({ findings: [{ path: 'storeIds.0', code: 'unknown-store' }] });
+  });
+
+  it('is taken back by undo in one go', () => {
+    const product = productOf();
+    const [a, b] = twoStores();
+    const done = setBuyHere(store, ctx, {
+      target: { kind: 'product', id: product },
+      storeIds: [a, b],
+    });
+    if (!done.ok || done.value.tx === null) throw new Error('set failed');
+    expect(undoTx(store, ctx, done.value.tx).ok).toBe(true);
+    expect(carriers(product)).toEqual([]);
+  });
+
+  it('lets updateStore refuse an unknown product', () => {
+    const [a] = twoStores();
+    const result = updateStore(store, ctx, a, 1, { name: 'Aldi', productIds: [ID(99)] });
+    expect(result).toMatchObject({
+      ok: false,
+      findings: [{ path: 'productIds.0', code: 'unknown-product' }],
+    });
   });
 });

@@ -1,4 +1,4 @@
-<!-- Menu of one line: not bought, back to planned, plan elsewhere, take back (unsent only); price and product change, removing an own line (E15) and its amount (E17) online (ADR-012, ADR-013, ADR-014, ADR-017). -->
+<!-- Menu of one line: not bought, back to planned, plan elsewhere, take back (unsent only); price and product change, removing an own line (E15) and its amount (E17, E23) online (ADR-012, ADR-013, ADR-014, ADR-017). -->
 <script lang="ts">
   import { tip } from '../tip.ts';
   import Close from '../icons/Close.svelte';
@@ -13,17 +13,16 @@
     setPriceResponse,
     type ProductEntry,
   } from '../../domain/contract/products.ts';
-  import { invalidResponse, writeResponse } from '../../domain/contract/recipes.ts';
+  import { writeResponse } from '../../domain/contract/recipes.ts';
   import type { ShoppingListEntry } from '../../domain/contract/shopping.ts';
   import { currentPrice } from '../../domain/model/product.ts';
   import type { LineStatus } from '../../domain/model/schema.ts';
   import { canTransition } from '../../domain/model/shopping.ts';
-  import { parseAmountField } from '../../domain/model/shopping-input.ts';
   import { getJson, sendJson } from '../api/client.ts';
   import { de, fill } from '../i18n/de.ts';
   import type { LineView } from '../offline/shopping-local.ts';
   import { centsInput, packText, parseCents, priceLabel } from '../product-form.ts';
-  import { amountText } from '../recipe-display.ts';
+  import ShoppingAmountForm from './ShoppingAmountForm.svelte';
 
   let {
     view,
@@ -58,13 +57,12 @@
   let products = $state<ProductEntry[] | undefined>(undefined);
   let price = $state('');
   let productId = $state('');
-  let amount = $state('');
   let busy = $state(false);
   let message = $state('');
   /** The field the message belongs to (A6): it stands under that field, not at the bottom. */
-  let fieldInvalid = $state<'price' | 'amount' | undefined>(undefined);
+  let fieldInvalid = $state<'price' | undefined>(undefined);
 
-  function say(text: string, field?: 'price' | 'amount'): void {
+  function say(text: string, field?: 'price'): void {
     message = text;
     fieldInvalid = field;
   }
@@ -132,46 +130,6 @@
     }
     await onChanged(result.value.tx, 'shopping');
   }
-
-  /** The amount of the line as typed, without packs, so that saving reads it back (E17). */
-  function openAmount(): void {
-    say('');
-    amount =
-      line.amount === undefined
-        ? ''
-        : amountText({
-            amount: line.amount,
-            name: '-',
-            ...(line.unit === undefined ? {} : { unit: line.unit }),
-          });
-    mode = 'amount';
-  }
-
-  async function saveAmount(event: SubmitEvent): Promise<void> {
-    event.preventDefault();
-    const parsed = parseAmountField(amount);
-    if (parsed === undefined) {
-      say(de.shopping.amountInvalid, 'amount');
-      return;
-    }
-    busy = true;
-    const result = await sendJson(
-      'POST',
-      `/api/shopping/lists/${encodeURIComponent(entry.list.id)}/lines/amount`,
-      { version: entry.version, key: line.key, ...parsed },
-      writeResponse,
-    );
-    busy = false;
-    if (!result.ok) {
-      const invalid = invalidResponse.safeParse(result.body);
-      const duplicate =
-        invalid.success && invalid.data.findings.some((f) => f.code === 'duplicate-line');
-      if (duplicate) say(de.shopping.duplicateLine, 'amount');
-      else say(result.status === 0 ? de.shopping.needOnline : de.shopping.failed);
-      return;
-    }
-    await onChanged(result.value.tx, 'shopping');
-  }
 </script>
 
 <div class="menu">
@@ -212,13 +170,16 @@
         onclick={onTakeBack}><Undo />{de.shopping.menu.takeBack}</button
       >
     {/if}
-    {#if line.manual && !view.unsent && status === 'planned'}
+    {#if !view.unsent && (status === 'planned' || status === 'not-bought')}
       <button
         use:tip={de.tips.shopping.amount}
         class="secondary"
         type="button"
         disabled={offline}
-        onclick={openAmount}
+        onclick={() => {
+          say('');
+          mode = 'amount';
+        }}
         ><Pencil />
         {de.shopping.menu.amount}
       </button>
@@ -298,37 +259,7 @@
       </div>
     </form>
   {:else if mode === 'amount'}
-    <form onsubmit={saveAmount} novalidate>
-      <label>
-        {de.shopping.amountLabel}
-        <input
-          bind:value={amount}
-          inputmode="text"
-          autocomplete="off"
-          aria-invalid={fieldInvalid === 'amount' ? 'true' : undefined}
-          aria-describedby={fieldInvalid === 'amount' ? 'shopping-amount-error' : undefined}
-        />
-        {#if fieldInvalid === 'amount'}<span class="error" id="shopping-amount-error"
-            >{message}</span
-          >{/if}
-      </label>
-      <div class="row">
-        <button
-          use:tip={de.tips.common.save}
-          type="submit"
-          class="primary"
-          disabled={offline || busy}
-          ><Check />
-          {de.shopping.save}
-        </button>
-        <button
-          use:tip={de.tips.common.cancel}
-          class="secondary"
-          type="button"
-          onclick={() => (mode = 'menu')}><Close />{de.shopping.cancel}</button
-        >
-      </div>
-    </form>
+    <ShoppingAmountForm {line} {entry} {offline} {onChanged} onCancel={() => (mode = 'menu')} />
   {:else}
     <form onsubmit={saveProduct} novalidate>
       <label>

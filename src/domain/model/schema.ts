@@ -380,6 +380,8 @@ export const shoppingLineSchema = z.strictObject({
   keep: z.literal(true).optional(), // V10: refills the minimum (ADR-053)
   addedAt: timestampSchema.optional(), // only lines added by hand (E6); lines from the plan count with the list's `createdAt`
   openedAt: timestampSchema.optional(), // since when the line is open: new from the plan or open again (E18, ADR-074); missing = addedAt, then the list's createdAt
+  // E22, ADR-075: what plan or minimum compute for the line; present = the amount of the line is an own one; only on lines with `manual: false`
+  planAmount: z.strictObject({ amount: amount.optional(), unit: unitSchema.optional() }).optional(),
 });
 export const MAX_LINES = 500;
 export const shoppingListSchema = z.strictObject({
@@ -413,7 +415,7 @@ export const shoppingEventSchema = shoppingEventBase.refine(toPantryRule, {
   path: ['toPantry'],
 });
 
-// A store with its own order of aisles and the foods bought there („kaufe ich hier“, ADR-014).
+// A store with its own order of aisles and the foods and the products (L3, ADR-076) bought there („kaufe ich hier“, ADR-014).
 export const MAX_STORES = 50;
 export const storeSchema = z.strictObject({
   id: idSchema,
@@ -423,6 +425,8 @@ export const storeSchema = z.strictObject({
     .max(AISLES.length)
     .refine(unique, { error: 'duplicate-aisle' }),
   foodIds: z.array(slugSchema).max(2000).refine(unique, { error: 'duplicate-food' }),
+  // L3, ADR-076: products bought here; missing = none
+  productIds: z.array(idSchema).max(2000).refine(unique, { error: 'duplicate-product' }).optional(),
 });
 
 export const foodDietSchema = z.enum(['vegan', 'vegetarian', 'fish', 'meat']);
